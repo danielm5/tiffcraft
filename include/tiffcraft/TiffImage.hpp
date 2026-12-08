@@ -251,13 +251,15 @@ namespace TiffCraft {
   template <typename SrcType, typename DstType>
   void copyVector(const std::byte* src, size_t count, std::vector<DstType>& dest) {
     if constexpr (std::is_convertible_v<SrcType, DstType>) {
-      if (sizeof(DstType) < sizeof(SrcType)) {
+      if constexpr (sizeof(DstType) < sizeof(SrcType)) {
         throw std::runtime_error("Destination type size is smaller than source type size");
       }
-      dest.resize(count);
-      const SrcType* srcPtr = reinterpret_cast<const SrcType*>(src);
-      for (size_t i = 0; i < count; ++i) {
-        dest[i] = static_cast<DstType>(srcPtr[i]);
+      else {
+        dest.resize(count);
+        const SrcType* srcPtr = reinterpret_cast<const SrcType*>(src);
+        for (size_t i = 0; i < count; ++i) {
+          dest[i] = static_cast<DstType>(srcPtr[i]);
+        }
       }
     } else {
       throw std::runtime_error("Source type is not convertible to destination type");
@@ -407,6 +409,51 @@ namespace TiffCraft {
     }
     stream.write(reinterpret_cast<const char*>(buffer), size);
     return stream;
+  }
+
+  //! \brief A simple struct to hold the width and height of a rectangle.
+  struct RectSize
+  {
+    size_t width = 0;
+    size_t height = 0;
+  };
+
+  //! \brief Applies a cast and checks the destination type can hold the value
+  //!        of the source type.
+  //! \tparam Dst The destination type.
+  //! \tparam Src The source type.
+  //! \param value The value to cast.
+  //! \return The value cast to the destination type.
+  //! \throws std::runtime_error if the value cannot be represented in the
+  //!         destination type.
+  template <typename Dst, typename Src>
+  Dst narrow_cast(Src value) {
+    Dst result = static_cast<Dst>(value);
+    if (static_cast<Src>(result) != value) {
+      throw std::runtime_error("narrow_cast: value out of range");
+    }
+    return result;
+  }
+
+  //! \brief Converts a value to an int, checking for overflow.
+  //! \tparam Src The source type.
+  //! \param value The value to convert.
+  //! \return The value converted to an int.
+  //! \throws std::runtime_error if the value cannot be represented as an int.
+  template <typename Src>
+  int toInt(Src value) {
+    return narrow_cast<int>(value);
+  }
+
+  //! \brief Round up the division of two integers.
+  //! \tparam T An integer type.
+  //! \param value The numerator.
+  //! \param divisor The denominator.
+  //! \return The result of the division rounded up to the nearest integer.
+  template <typename T, typename U>
+  requires std::is_integral_v<T> && std::is_integral_v<U>
+  constexpr inline T roundUpDiv(T value, U divisor) {
+    return (value + static_cast<T>(divisor) - T{1}) / static_cast<T>(divisor);
   }
 
   class TiffImage {
@@ -688,7 +735,6 @@ namespace TiffCraft {
     }
 
     static ImageData readImageStrips(std::istream& stream, const IFD& ifd) {
-      const auto& entries = ifd.entries();
       std::vector<uint32_t> stripOffsets, stripByteCounts;
       { //copy offsets
         const auto& entry = ifd.getEntry(Tag::StripOffsets, "StripOffsets entry not found in IFD");
@@ -715,7 +761,6 @@ namespace TiffCraft {
     }
 
     static ImageData readImageTiles(std::istream& stream, const IFD& ifd) {
-      const auto& entries = ifd.entries();
       std::vector<uint32_t> tileOffsets, tileByteCounts;
       { //copy offsets
         const auto& entry = ifd.getEntry(Tag::TileOffsets, "TileOffsets entry not found in IFD");

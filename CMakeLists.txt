@@ -54,8 +54,9 @@ option(TIFFCRAFT_BUILD_ALL
   "Build the TiffCraft tests, apps, and examples" ${TIFFCRAFT_BUILD_ALL_DEFAULT})
 
 if(TIFFCRAFT_BUILD_ALL)
-  # Include ASan options
+  # Include build options
   include(cmake/ASan.cmake)
+  include(cmake/Warnings.cmake)
 
   # Enable testing
   enable_testing()

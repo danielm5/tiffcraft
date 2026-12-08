@@ -52,6 +52,7 @@
 #pragma once
 
 #include "TiffImage.hpp"
+#include "TiffCompression.hpp"
 
 #include <functional>
 #include <algorithm>
@@ -61,34 +62,55 @@
 
 namespace TiffCraft
 {
-  //! \brief A simple struct to hold the width and height of a rectangle.
-  struct RectSize
-  {
-    int width = 0;
-    int height = 0;
-  };
-
   //! \brief A simple struct to hold 2-dimensional values.
   template <typename T>
   struct Vec2 { T x, y; };
 
   using Vec2i = Vec2<int>;
 
+  //! \brief Image data structure to hold pixel data and metadata.
+  //!
+  //! This class has been made quite general to be able to hold images of
+  //! different pixel formats, including planar and chunky images, and images
+  //! with different bit depths. The pixel data is stored in a flat vector of
+  //! bytes. The correct way of addressing the pixel data is to use the
+  //! rowStride, colStride, and chanStride:
+  //!
+  //!    pixel(x, y, c) = data[y * rowStride + x * colStride + c * chanStride]
+  //!
+  //! The above operation could not be the most efficient way for simple image
+  //! formats, but it is general enough to handle all the different formats that
+  //! can be found in TIFF images. Users should consider this image class as
+  //! hand-off format from the TIFF reading code to their own image processing
+  //! code, and copy or convert the pixel data to their own image format if
+  //! needed.
   struct Image
   {
-    int width = 0;          // Image width
-    int height = 0;         // Image height
-    int channels = 0;       // Number of color channels (e.g., 3 for RGB, 4 for RGBA)
-    int rowStride = 0;      // Bytes per row
-    int colStride = 0;      // Bytes per pixel
-    int chanStride = 0;     // Bytes per channel
-    int bitDepth = 0;       // Bits per channel
+    size_t width = 0;          // Image width
+    size_t height = 0;         // Image height
+    size_t channels = 0;       // Number of color channels (e.g., 3 for RGB, 4 for RGBA)
+    size_t rowStride = 0;      // Bytes per row
+    size_t colStride = 0;      // Bytes per pixel
+    size_t chanStride = 0;     // Bytes per channel
+    size_t bitDepth = 0;       // Bits per channel
     std::vector<std::byte> data;  // Raw pixel data
 
+    //! \brief Create an Image with the specified dimensions and pixel format.
+    //! \tparam T The pixel type (e.g., uint8_t, uint16_t, float).
+    //! \param[in] width The width of the image in pixels.
+    //! \param[in] height The height of the image in pixels.
+    //! \param[in] channels The number of color channels (default is 1).
+    //! \param[in] isPlanar Whether the image is planar (default is false).
+    //! \return The created Image.
+    //!
+    //! This function creates an Image with the specified dimensions and pixel
+    //! format. This includes allocating the pixel data buffer and setting the
+    //! appropriate strides for row, column, and channel access. The pixel data
+    //! is initialized to zero.
     template <typename T>
-    static Image make(int width, int height, int channels = 1, bool isPlanar = false)
+    static Image make(size_t width, size_t height, size_t channels = 1, bool isPlanar = false)
     {
-      constexpr int sT = static_cast<int>(sizeof(T));
+      constexpr size_t sT = static_cast<size_t>(sizeof(T));
       if (isPlanar) {
         return Image{
           width, height, channels,              // width, height, channels
@@ -103,35 +125,67 @@ namespace TiffCraft
         std::vector<std::byte>(width * height * channels * sT) };
     }
 
+    //! \brief Create an Image with the specified dimensions and pixel format.
+    //! \tparam T The pixel type (e.g., uint8_t, uint16_t, float).
+    //! \param[in] rectSize The size of the image rectangle (width and height).
+    //! \param[in] channels The number of color channels (default is 1).
+    //! \param[in] isPlanar Whether the image is planar (default is false).
+    //! \return The created Image.
+    //!
+    //! Same as `make(int width, int height, int channels, bool isPlanar)`, but
+    //! takes a `RectSize` struct instead of separate width and height parameters.
     template <typename T>
     static Image make(const RectSize& rectSize, int channels = 1, bool isPlanar = false)
     {
       return make<T>(rectSize.width, rectSize.height, channels, isPlanar);
     }
 
+    //! \brief Check if the image is empty (zero width, height, or channels).
+    //! \return true if the image is empty, false otherwise.
+    bool isEmpty() const { return width == 0 || height == 0 || channels == 0; }
+
+    //! \brief Check if the image is planar.
+    //! \return true if the image is planar, false otherwise.
+    //!
+    //! The check assumes that images are created with `make()` or in a
+    //! compatible way, and that the strides are configured as that function does.
     bool isPlanar() const
     {
-      return channels > 1
-        && rowStride / colStride == width
-        && chanStride / colStride == width * height;
+      return channels > 1 && chanStride >= colStride;
     }
 
+    //! \brief Get the size of the pixel buffer in bytes.
+    //! \return The size of the pixel buffer in bytes.
     size_t dataSize() const { return data.size(); }
 
-    std::byte* dataPtr() { return data.data(); }
-
-    const std::byte* dataPtr() const { return data.data(); }
-
+    //! \brief Get the size of the pixel buffer number of elements of type T.
+    //! \tparam T The type of the pixel data (e.g., uint8_t, uint16_t, float).
+    //! \return The size of the pixel buffer in number of elements of type T.
     template <typename T>
     size_t dataSize() const { return data.size() / sizeof(T); }
 
+    //! \brief Get a pointer to the pixel buffer.
+    //! \return A pointer to the pixel buffer.
+    std::byte* dataPtr() { return data.data(); }
+
+    //! \brief Get a const pointer to the pixel buffer.
+    //! \return A const pointer to the pixel buffer.
+    const std::byte* dataPtr() const { return data.data(); }
+
+    //! \brief Get a pointer to the pixel buffer as type T.
+    //! \tparam T The type of the pixel data (e.g., uint8_t, uint16_t, float).
+    //! \return A pointer to the pixel buffer as type T.
     template <typename T>
     T* dataPtr() { return reinterpret_cast<T*>(data.data()); }
 
+    //! \brief Get a const pointer to the pixel buffer as type T.
+    //! \tparam T The type of the pixel data (e.g., uint8_t, uint16_t, float).
+    //! \return A const pointer to the pixel buffer as type T.
     template <typename T>
     const T* dataPtr() const { return reinterpret_cast<const T*>(data.data()); }
   };
 
+  //! \brief An RGB pixel structure with a template for different pixel types.
   template <typename PixelType>
   struct Rgb
   {
@@ -158,17 +212,6 @@ namespace TiffCraft
   };
   static_assert(sizeof(YCbCr) == 3, "YCbCr size must be 3 bytes");
 
-
-  //! \brief Round up the division of two integers.
-  //! \tparam T An integer type.
-  //! \param value The numerator.
-  //! \param divisor The denominator.
-  //! \return The result of the division rounded up to the nearest integer.
-  template <typename T>
-  constexpr inline T roundUpDiv(T value, T divisor) {
-    return (value + divisor - 1) / divisor;
-  }
-
   class FormatNotSupportedError : public std::runtime_error
   {
   public:
@@ -184,15 +227,12 @@ namespace TiffCraft
     using Container = ContainerType;
     using Type = typename Container::value_type;
     constexpr static Tag tag = valueTag;
+    TagValue(Type value) : TagValue{Container{std::move(value)}} {}
     TagValue(Container values) : values_{std::move(values)} {}
-    void setRequiredSize(size_t size) {
-      if constexpr (requires { values_.resize(size); }) {
-        // Resize the container if it supports resizing (e.g., std::vector)
-        values_.resize(size);
-      }
-    }
     size_t size() const { return values_.size(); }
     Type value(size_t index = 0) const { return values_[index]; }
+    const Container& values() const { return values_; }
+    Container& values() { return values_; }
     const Type* data() const { return values_.data(); }
     Type* data() { return values_.data(); }
     bool allEqual(Type v) const {
@@ -201,27 +241,75 @@ namespace TiffCraft
     }
   };
 
-  class SamplesPerPixel : public TagValue<Tag::SamplesPerPixel>
-  {
-  public:
+  template <Tag valueTag, typename T, size_t N = 1>
+  struct TagArray : public TagValue<valueTag, std::array<T, N>> {
+    // Inherit constructors from TagValue
+    using TagValue<valueTag, std::array<T, N>>::TagValue;
+  };
+
+  template <Tag valueTag, typename T>
+  struct TagVector : public TagValue<valueTag, std::vector<T>> {
+    // Inherit constructors from TagValue
+    using TagValue<valueTag, std::vector<T>>::TagValue;
+  };
+
+  template <Tag valueTag, size_t N = 1>
+  struct TagShort : public TagArray<valueTag, uint16_t, N> {
+    // Inherit constructors from TagArray
+    using TagArray<valueTag, uint16_t, N>::TagArray;
+  };
+
+  template <Tag valueTag, size_t N = 1>
+  struct TagLong : public TagArray<valueTag, uint32_t, N> {
+    // Inherit constructors from TagArray
+    using TagArray<valueTag, uint32_t, N>::TagArray;
+  };
+
+  class ImageWidth  : public TagLong<Tag::ImageWidth>  { using TagLong::TagLong; };
+  class ImageLength : public TagLong<Tag::ImageLength> { using TagLong::TagLong; };
+
+  struct RowsPerStrip  : public TagLong<Tag::RowsPerStrip> {
+    constexpr static Type defaultValue = 0xffffffff;
+    RowsPerStrip(Type value = defaultValue) : TagLong{Container{std::move(value)}} {}
+    RowsPerStrip(Container values) : TagLong{std::move(values)} {
+      if (value() == 0) {
+        throw std::invalid_argument{"Invalid RowsPerStrip value"};
+      }
+    }
+  };
+
+  struct TileWidth  : public TagLong<Tag::TileWidth> {
+    TileWidth(Type value) : TileWidth{Container{std::move(value)}} {}
+    TileWidth(Container values) : TagLong{std::move(values)} {
+      if (value() <= 0) {
+        throw std::invalid_argument{"Invalid TileWidth value"};
+      }
+    }
+  };
+
+  struct TileLength : public TagLong<Tag::TileLength> {
+    TileLength(Type value) : TileLength{Container{std::move(value)}} {}
+    TileLength(Container values) : TagLong{std::move(values)} {
+      if (value() <= 0) {
+        throw std::invalid_argument{"Invalid TileLength value"};
+      }
+    }
+  };
+
+  struct SamplesPerPixel : public TagShort<Tag::SamplesPerPixel> {
     constexpr static Type defaultValue = 1;
-    SamplesPerPixel(Type value = defaultValue) : TagValue{{value}}
-    {
-      if (value < 1) {
+    SamplesPerPixel(Type value = defaultValue) : TagShort{Container{std::move(value)}} {}
+    SamplesPerPixel(Container values) : TagShort{std::move(values)} {
+      if (value() < 1) {
         throw std::invalid_argument{"Invalid SamplesPerPixel value"};
       }
     }
   };
 
-  class BitsPerSample
-    : public TagValue<Tag::BitsPerSample, std::vector<int>>
-  {
-  public:
+  struct BitsPerSample : public TagVector<Tag::BitsPerSample, uint16_t> {
     constexpr static Type defaultValue = 1;
-    BitsPerSample(Container values = {{defaultValue}})
-      : TagValue{std::move(values)}
-    {
-      for (const auto& v : values) {
+    BitsPerSample(Container vec = Container{defaultValue}) : TagVector{std::move(vec)} {
+      for (const auto& v : values()) {
         if (v < 1 || v > 32) {
           throw std::invalid_argument{"Invalid BitsPerSample value"};
         }
@@ -229,13 +317,12 @@ namespace TiffCraft
     }
   };
 
-  class PlanarConfiguration : public TagValue<Tag::PlanarConfiguration>
+  struct PlanarConfiguration : public TagShort<Tag::PlanarConfiguration>
   {
-  public:
     constexpr static Type Chunky = 1, Planar = 2, defaultValue = Chunky;
-    PlanarConfiguration(Type value = defaultValue) : TagValue{{value}}
-    {
-      if (value != Chunky && value != Planar) {
+    PlanarConfiguration(Type value = defaultValue) : PlanarConfiguration{Container{std::move(value)}} {}
+    PlanarConfiguration(Container values) : TagShort{std::move(values)} {
+      if (value() != Chunky && value() != Planar) {
         throw std::invalid_argument{"Invalid PlanarConfiguration value"};
       }
     }
@@ -243,13 +330,20 @@ namespace TiffCraft
     bool isPlanar() const { return value() == Planar; }
   };
 
-  class YCbCrPositioning : public TagValue<Tag::YCbCrPositioning>
-  {
-  public:
+  struct Compression : public TagShort<Tag::Compression> {
+    constexpr static Type None = 1, defaultValue = None;
+    constexpr static Type PackBits = 32773;
+    Compression(Type value = defaultValue) : Compression{Container{std::move(value)}} {}
+    Compression(Container values) : TagShort{std::move(values)} {}
+    bool isUncompressed() const { return value() == None; }
+    bool isPackBits() const { return value() == PackBits; }
+  };
+
+  struct YCbCrPositioning : public TagShort<Tag::YCbCrPositioning> {
     constexpr static Type Centered = 1, Cosited = 2, defaultValue = Centered;
-    YCbCrPositioning(Type value = defaultValue) : TagValue{{value}}
-    {
-      if (value != Centered && value != Cosited) {
+    YCbCrPositioning(Type value = defaultValue) : YCbCrPositioning{Container{std::move(value)}} {}
+    YCbCrPositioning(Container values) : TagShort{std::move(values)} {
+      if (value() != Centered && value() != Cosited) {
         throw std::invalid_argument{"Invalid YCbCrPositioning value"};
       }
     }
@@ -257,20 +351,15 @@ namespace TiffCraft
     bool isCosited() const { return value() == Cosited; }
   };
 
-  class YCbCrCoefficients
-    : public TagValue<Tag::YCbCrCoefficients, std::array<float, 3>>
-  {
-  public:
+  struct YCbCrCoefficients : public TagArray<Tag::YCbCrCoefficients, float, 3> {
     constexpr static Container defaultValue{ 0.299f, 0.587f, 0.114f };
-    YCbCrCoefficients(Container values = defaultValue)
-      : TagValue{std::move(values)}
-    {
-      for (const auto& v : values) {
+    YCbCrCoefficients(Container arr = defaultValue) : TagArray{std::move(arr)} {
+      for (const auto& v : values()) {
         if (v < 0.0f || v > 1.0f) {
           throw std::invalid_argument{"Invalid YCbCrCoefficients value"};
         }
       }
-      const Type sum = values[0] + values[1] + values[2];
+      const Type sum = value(0) + value(1) + value(2);
       if (sum < 0.999f || sum > 1.001f) {
         throw std::invalid_argument{
           "Invalid YCbCrCoefficients value: coefficients must sum to 1"};
@@ -281,15 +370,12 @@ namespace TiffCraft
     Type blue() const { return value(2); }
   };
 
-  class YCbCrSubSampling
-    : public TagValue<Tag::YCbCrSubSampling, std::array<int, 2>>
+  struct YCbCrSubSampling : public TagArray<Tag::YCbCrSubSampling, uint16_t, 2>
   {
   public:
     constexpr static Container defaultValue{ 2, 2 };
-    YCbCrSubSampling(Container values = defaultValue)
-      : TagValue{std::move(values)}
-    {
-      for (const auto& v : values) {
+    YCbCrSubSampling(Container arr = defaultValue) : TagArray{std::move(arr)} {
+      for (const auto& v : values()) {
         if (v != 1 && v != 2 && v != 4) {
           throw std::invalid_argument{"Invalid YCbCrSubSampling value"};
         }
@@ -301,16 +387,11 @@ namespace TiffCraft
   };
 
   template <float R1, float R2, float G1, float G2, float B1, float B2>
-  class ReferenceBlackWhite
-    : public TagValue<Tag::ReferenceBlackWhite, std::array<float, 6>>
-  {
-  public:
+  struct ReferenceBlackWhite : public TagArray<Tag::ReferenceBlackWhite, float, 6> {
     constexpr static Container defaultValue{R1, R2, G1, G2, B1, B2 };
-    ReferenceBlackWhite(Container values = defaultValue)
-      : TagValue{std::move(values)}
-    {
+    ReferenceBlackWhite(Container arr = defaultValue) : TagArray{std::move(arr)} {
       for (size_t i = 0; i < size(); i += 2) {
-        if (data()[i] >= data()[i + 1]) {
+        if (value(i) >= value(i + 1)) {
           throw std::invalid_argument{
             "Invalid ReferenceBlackWhite value: black must be less than white"};
         }
@@ -398,6 +479,17 @@ namespace TiffCraft
       return std::nullopt;
     }
 
+    //! \brief Checks if a TIFF entry exists in an IFD by tag.
+    //! \tparam Value The type of the value to check. Must be a TagValue
+    //!               specialization.
+    //! \param[in] ifd The IFD containing the entry.
+    //! \return true if the entry exists, false otherwise.
+    template <typename Value>
+    static bool has(const TiffImage::IFD& ifd)
+    {
+      return getEntry(ifd, Value::tag).has_value();
+    }
+
     //! \brief Gets a value from a TIFF entry as a specific type.
     //! \tparam Value The type of the value to get. Must be a TagValue
     //!               specialization.
@@ -407,19 +499,29 @@ namespace TiffCraft
     template <typename Value>
     static Value get(const TiffImage::IFD& ifd)
     {
-      Value value; // create with default values
       auto entry = getEntry(ifd, Value::tag);
       if (entry.has_value()) {
         // Tag found, copy the values to the value object
-        value.setRequiredSize(entry->count());
-        if (entry->count() != value.size()) {
+        typename Value::Container values;
+        if constexpr (requires { values.resize(entry->count()); }) {
+          values.resize(entry->count());
+        }
+        if (entry->count() != values.size()) {
           throw std::runtime_error{
-            "Expected " + std::to_string(value.size()) +
+            "Expected " + std::to_string(values.size()) +
             " values for tag " + std::to_string(static_cast<int>(Value::tag))};
         }
-        copy<typename Value::Type>(*entry, value.data());
+        copy<typename Value::Type>(*entry, values.data());
+        return Value{std::move(values)};
       }
-      return value;
+      if constexpr (requires { Value{}; }) {
+        // If the Value type can be default-constructed, return a default value
+        return Value{};
+      } else {
+        // Otherwise, throw an exception indicating that the required tag was
+        // not found
+        throw std::runtime_error{"Required tag not found"};
+      }
     }
 
     //! \brief Copies the values from a TIFF entry to a vector of the requested
@@ -557,14 +659,14 @@ namespace TiffCraft
       return require(ifd, Tag::PlanarConfiguration, 1, requiredValue, comp);
     }
 
-    static int getWidth(const TiffImage::IFD& ifd)
+    static size_t getWidth(const TiffImage::IFD& ifd)
     {
-      return getValue<int>(ifd, Tag::ImageWidth);;
+      return getValue<size_t>(ifd, Tag::ImageWidth);
     }
 
-    static int getHeight(const TiffImage::IFD& ifd)
+    static size_t getHeight(const TiffImage::IFD& ifd)
     {
-      return getValue<int>(ifd, Tag::ImageLength);
+      return getValue<size_t>(ifd, Tag::ImageLength);
     }
 
     static std::vector<int> getBitsPerSample(const TiffImage::IFD& ifd)
@@ -575,18 +677,58 @@ namespace TiffCraft
       return { 1 }; // default value if missing
     }
 
-    static RectSize getRectSize(const TiffImage::IFD& ifd)
+    //! \brief Get the rectangle size for the image in the IFD.
+    //! \param[in] ifd The IFD containing the image information.
+    //! \param[out] pIsTiled Optional pointer to a boolean that will be set to
+    //!                      true for tiled images and false for stripped ones.
+    //! \return A RectSize struct containing the width and height of the image
+    //!         rectangle.
+    //! \throw std::runtime_error if only one of TileWidth or TileLength is
+    //!        present.
+    //! \throw std::invalid_argument if RowsPerStrip is zero for a stripped
+    //!        image or if any tile dimension is zero.
+    //!
+    //! This function calculates the rectangle size to be read from the image
+    //! data when copying the pixel data. For tiled images, the rectangle size
+    //! is the tile size. For stripped images, the rectangle size is image width
+    //! and rows per strip.
+    //!
+    static RectSize getRectSize(const TiffImage::IFD& ifd, bool* pIsTiled = nullptr)
     {
-      const int imageWidth = getWidth(ifd);
-      const int imageHeight = getHeight(ifd);
+      // Tiled images rely on the TileWidth and TileLength tags to specify the
+      // rectangle size, independently of the image width and height. Thus,
+      // we check that first.
 
-      const int rowsPerStrip =
-        std::min(getValue<int>(ifd, Tag::RowsPerStrip, imageHeight), imageHeight);
+      const auto hasTileWidth = has<TileWidth>(ifd);
+      const auto hasTileLength = has<TileLength>(ifd);
+      if (hasTileWidth != hasTileLength) {
+        throw std::runtime_error{
+          "Invalid IFD: TileWidth and TileLength must both be present or absent"};
+      }
 
-      const int tileWidth = getValue<int>(ifd, Tag::TileWidth, imageWidth);
-      const int tileHeight = getValue<int>(ifd, Tag::TileLength, rowsPerStrip);
+      const bool isTiled = hasTileWidth && hasTileLength;
+      if (pIsTiled) {
+        *pIsTiled = isTiled;
+      }
 
-      return { tileWidth, tileHeight };
+      if (isTiled) {
+        const auto tileWidth = get<TileWidth>(ifd).value();
+        const auto tileHeight = get<TileLength>(ifd).value();
+        return { static_cast<size_t>(tileWidth),
+                 static_cast<size_t>(tileHeight) };
+      }
+
+      if (!has<ImageWidth>(ifd) || !has<ImageLength>(ifd)) {
+        throw std::runtime_error{
+          "Invalid IFD: ImageWidth and ImageLength are required for all images"};
+      }
+
+      const auto imageWidth = get<ImageWidth>(ifd).value();
+      const auto imageHeight = get<ImageLength>(ifd).value();
+      const auto rowsPerStrip = get<RowsPerStrip>(ifd).value();
+      const auto rectHeight = std::min(rowsPerStrip, imageHeight);
+      return { static_cast<size_t>(imageWidth),
+               static_cast<size_t>(rectHeight) };
     }
 
     template <typename SrcType, typename DstType, typename UnaryOp = std::nullptr_t>
@@ -597,22 +739,38 @@ namespace TiffCraft
       bool equalsHostByteOrder,               // source data byte order
       UnaryOp unaryOp = nullptr)
     {
-      // Create a destination image with the information from the source IFD
-      const int imageWidth = getWidth(ifd);
-      const int imageHeight =  getHeight(ifd);
-      const int samplesPerPixel = get<SamplesPerPixel>(ifd).value();
-      const bool isPlanar = get<PlanarConfiguration>(ifd).isPlanar();
-      Image image = Image::make<DstType>(imageWidth, imageHeight,
-                                         dstSamplesPerPixel, isPlanar);
-
       // Get the rectangle size from the source IFD
-      const auto rectSize = getRectSize(ifd);
+      bool isTiled = false;
+      const auto rectSize = getRectSize(ifd, &isTiled);
+
+      // Create a destination image with the information from the source IFD
+      const size_t imageWidth = getWidth(ifd);
+      const size_t imageHeight =  getHeight(ifd);
+      const size_t samplesPerPixel = get<SamplesPerPixel>(ifd).value();
+      const bool isPlanar = get<PlanarConfiguration>(ifd).isPlanar();
+
+      Image image;
+      if (isTiled) {
+        // For tiled images, we create an image with the full dimensions
+        // including all tiles.
+        const size_t width = roundUpDiv(imageWidth, rectSize.width) * rectSize.width;
+        const size_t height = roundUpDiv(imageHeight, rectSize.height) * rectSize.height;
+        image = Image::make<DstType>(width, height, dstSamplesPerPixel, isPlanar);
+      } else {
+        // For stripped images, we create an image with the visible dimensions
+        image = Image::make<DstType>(imageWidth, imageHeight,
+                                     dstSamplesPerPixel, isPlanar);
+      }
 
       // Copy the image data
       std::vector<Image> images{ std::move(image) };
       copyImageData<SrcType, DstType, UnaryOp>(
         images, ifd, imageData, rectSize, equalsHostByteOrder, samplesPerPixel,
         std::move(unaryOp));
+
+      // Adjust the image dimensions to the visible area
+      images.front().width = imageWidth;
+      images.front().height = imageHeight;
 
       // Return the filled image
       return std::move(images.front());
@@ -625,44 +783,61 @@ namespace TiffCraft
       const TiffImage::ImageData& imageData,  // source pixel data
       const RectSize& rectSize,               // source rectangle size
       bool equalsHostByteOrder,               // source data byte order
-      int srcSamplesPerPixel,                 // source image channels
+      size_t srcSamplesPerPixel,              // source image channels
       UnaryOp unaryOp = nullptr)
     {
       if (images.empty()) {
         throw std::runtime_error("No destination images provided");
       }
+      if (images.front().isEmpty()) {
+        // Destination image is empty, return early
+        return;
+      }
+      if (rectSize.width == 0 || rectSize.height == 0) {
+        // No data to copy, return early
+        return;
+      }
+      if (std::any_of(images.begin() + 1, images.end(),
+                      [](const Image& img) { return img.isEmpty(); })) {
+        throw std::runtime_error{
+          "Additional image planes cannot be empty if the first plane is not empty"};
+      }
 
       // We take the first image as a reference for size calculations
       const Image& refImg = images.front();
-      const int width = refImg.width;
-      const int height = refImg.height;
+      const size_t width = refImg.width;
+      const size_t height = refImg.height;
 
       // Process as planar if there is more than one image or if the first image
       // is planar. The convention is that a single image is given, which it
       // could be planar or chunky, or if more than one image is given then each
       // image is a separate plane of a planar image.
       const bool isPlanar = images.size() > 1 || refImg.isPlanar();
-      const int planes = isPlanar ? images.size() > 1
-        ? static_cast<int>(images.size()) : refImg.channels : 1;
+      const size_t planes = isPlanar ? images.size() > 1
+        ? images.size() : refImg.channels : 1;
 
       // Determine the number of channels in the source image
-      const int channels = isPlanar ? 1 : srcSamplesPerPixel;
+      const size_t channels = isPlanar ? 1 : srcSamplesPerPixel;
 
       // Rectangle number and dimensions
-      const int rectAcross = roundUpDiv(width, rectSize.width);
-      const int rectDown = roundUpDiv(height, rectSize.height);
-      const int rectsInPlane = rectAcross * rectDown;
-      const int rectsInImage = rectAcross * rectDown * planes;
+      const size_t rectAcross = roundUpDiv(width, rectSize.width);
+      const size_t rectDown = roundUpDiv(height, rectSize.height);
+      const size_t rectsInPlane = rectAcross * rectDown;
+      const size_t rectsInImage = rectAcross * rectDown * planes;
       if (rectsInImage != imageData.size()) {
         throw std::invalid_argument{
           "Mismatch between expected number of rectangles and image data"};
       }
-      auto getRect = [&](int plane, int rectY, int rectX) {
+      auto getRect = [&](size_t plane, size_t rectY, size_t rectX) -> const auto& {
         return imageData[plane * rectsInPlane + rectY * rectAcross + rectX];
       };
 
-      // Calculate the maximum source and destination values
+      // Calculate an unpacked rectangle row stride in bytes
       const auto bitsPerSample = get<BitsPerSample>(ifd).value();
+      const size_t rectStride = roundUpDiv(
+        rectSize.width * channels * bitsPerSample, 8);
+
+      // Calculate the maximum source and destination values
       constexpr size_t maxDstValue = std::numeric_limits<DstType>::max();
       const size_t maxSrcValue = bitsPerSample < sizeof(size_t) * 8
         ? (size_t(1) << bitsPerSample) - 1 : std::numeric_limits<size_t>::max();
@@ -683,24 +858,29 @@ namespace TiffCraft
       };
       using OpType = decltype(op);
 
-      for (int plane = 0; plane < planes; ++plane) {
-        Image& image = images.size() > 1 ? images[plane] : images.front();
-        const int dstPlane = images.size() > 1 ? 0 : plane;
+      // Create an unpacker for the source data based on the compression type
+      Unpacker unpacker{ get<Compression>(ifd).value(), channels, bitsPerSample };
 
-        const int subsampleX = roundUpDiv(width, image.width);
-        const int subsampleY = roundUpDiv(height, image.height);
-        const int planeWidth = roundUpDiv(rectSize.width, subsampleX);
-        const int planeHeight = roundUpDiv(rectSize.height, subsampleY);
-        const int planeStride = getRect(plane, 0, 0).size() / planeHeight;
+      // Copy the pixel data from the source rectangles
+      for (size_t plane = 0; plane < planes; ++plane) {
+        Image& image = images.size() > 1 ? images[plane] : images.front();
+        const size_t dstPlane = images.size() > 1 ? 0 : plane;
+
+        const size_t subsampleX = roundUpDiv(width, image.width);
+        const size_t subsampleY = roundUpDiv(height, image.height);
+        const size_t planeWidth = roundUpDiv(rectSize.width, subsampleX);
+        const size_t planeHeight = roundUpDiv(rectSize.height, subsampleY);
+        const size_t planeStride = roundUpDiv(rectStride, subsampleX);
 
         RectSize currRectSize;
-        for (int rectY = 0; rectY < rectDown; ++rectY) {
-          const int dstRow = rectY * planeHeight;
+        for (size_t rectY = 0; rectY < rectDown; ++rectY) {
+          const size_t dstRow = rectY * planeHeight;
           currRectSize.height = std::min(planeHeight, image.height - dstRow);
-          for (int rectX = 0; rectX < rectAcross; ++rectX) {
-            const int dstCol = rectX * planeWidth;
+          for (size_t rectX = 0; rectX < rectAcross; ++rectX) {
+            const size_t dstCol = rectX * planeWidth;
             currRectSize.width = std::min(planeWidth, image.width - dstCol);
-            const auto& rectData = getRect(plane, rectY, rectX);
+            const auto& rectData = unpacker.unpackRectangle(
+              getRect(plane, rectY, rectX), currRectSize);
             copyRectangle<SrcType, DstType, OpType>(
               rectData,                    // source pixel data
               currRectSize,                // source rectangle size
@@ -754,16 +934,16 @@ namespace TiffCraft
       auto* dstRow = dst;
 
       auto loop = [&](auto processor) {
-        for (int row = 0; row < rectSize.height; ++row) {
+        for (size_t row = 0; row < rectSize.height; ++row) {
           if (src >= srcEnd) {
             // We've reached the end of the source tile
             throw std::runtime_error("Unexpected end of source tile");
           }
           srcRow = src;
           dstRow = dst;
-          for (int col = 0; col < rectSize.width; ++col) {
+          for (size_t col = 0; col < rectSize.width; ++col) {
             auto* dstChan = dstRow;
-            for (int chan = 0; chan < channels; ++chan) {
+            for (size_t chan = 0; chan < channels; ++chan) {
               DstType value = processor();
               *dstChan = std::invoke(op, value);
               dstChan += dstChanStride;
@@ -844,7 +1024,6 @@ namespace TiffCraft
       TiffImage::ImageData imageData) override
     {
       requireSamplesPerPixel(ifd, 1);
-      requireCompression(ifd, 1);
       requireFillOrder(ifd, 1);
 
       const int photometricInterpretation =
@@ -878,17 +1057,19 @@ namespace TiffCraft
     {
       requireSamplesPerPixel(ifd, 1);
       requirePhotometricInterpretation(ifd, 3);
-      requireCompression(ifd, 1);
       requireFillOrder(ifd, 1);
 
       // Get the color map
-      const int bitsPerSample = get<BitsPerSample>(ifd).value();
-      const auto numColors = (1 << bitsPerSample);
-      const auto colorMap = getVec<int>(ifd, Tag::ColorMap);
-      if (3 * numColors > colorMap.size()) {
-        throw std::runtime_error("Color map size does not match bits per sample");
+      const size_t bitsPerSample = get<BitsPerSample>(ifd).value();
+      if (bitsPerSample >= static_cast<size_t>(std::numeric_limits<size_t>::digits)) {
+        throw std::runtime_error{"Color map size does not match bits per sample"};
       }
-      const int chan[3] = { numColors * 0, numColors * 1, numColors * 2 };
+      const size_t numColors = size_t{1} << bitsPerSample;
+      const auto colorMap = getVec<int>(ifd, Tag::ColorMap);
+      if (numColors > colorMap.size() / 3) {
+        throw std::runtime_error{"Color map size does not match bits per sample"};
+      }
+      const size_t chan[3] = { 0, numColors, numColors * 2 };
 
       // create the image and copy the pixel data
       constexpr int dstSamplesPerPixel = 3;
@@ -923,7 +1104,6 @@ namespace TiffCraft
     {
       requireSamplesPerPixel(ifd, 3);
       requirePhotometricInterpretation(ifd, 2);
-      requireCompression(ifd, 1);
 
       const auto bitsPerSample = get<BitsPerSample>(ifd);
       if (bitsPerSample.size() != 3
@@ -958,7 +1138,6 @@ namespace TiffCraft
     {
       requireSamplesPerPixel(ifd, 3);
       requireBitsPerSample(ifd, { 8, 8, 8 });
-      requireCompression(ifd, 1);
       requirePhotometricInterpretation(ifd, 6);
 
       const auto yCbCrCoefficients = get<YCbCrCoefficients>(ifd);
@@ -975,19 +1154,47 @@ namespace TiffCraft
 
       const int subsampleX = yCbCrSubsampling.horizontal();
       const int subsampleY = yCbCrSubsampling.vertical();
-      const RectSize imageRect{
-        getWidth(ifd),
-        getHeight(ifd)
+      const RectSize origImageSize{ getWidth(ifd), getHeight(ifd) };
+
+      bool isTiled = false;
+      const RectSize origRectSize{ getRectSize(ifd, &isTiled) };
+      if (origRectSize.width == 0 || origRectSize.height == 0) {
+        // No data, return early
+        image_ = Image::make<DstType>(origImageSize.width, origImageSize.height, 3);
+        return;
+      }
+
+      size_t imageWidth, imageHeight;
+      if (isTiled) {
+        // For tiled images, we create an image with the full dimensions
+        // including all tiles.
+        imageWidth = roundUpDiv(origImageSize.width, origRectSize.width) * origRectSize.width;
+        imageHeight = roundUpDiv(origImageSize.height, origRectSize.height) * origRectSize.height;
+      }
+      else {
+        // For stripped images, we create an image with the visible dimensions
+        imageWidth = origImageSize.width;
+        imageHeight = origImageSize.height;
+      }
+
+      const RectSize subsampledImageSize{
+        roundUpDiv(imageWidth, subsampleX),
+        roundUpDiv(imageHeight, subsampleY)
       };
-      const RectSize subsampledRect{
-        roundUpDiv(imageRect.width, subsampleX),
-        roundUpDiv(imageRect.height, subsampleY)
+      const RectSize subsampledRectSize{
+        roundUpDiv(origRectSize.width, subsampleX),
+        roundUpDiv(origRectSize.height, subsampleY),
       };
 
-      const RectSize rectSize = getRectSize(ifd);
-      const RectSize subsampledRectSize{
-        roundUpDiv(rectSize.width, subsampleX),
-        roundUpDiv(rectSize.height, subsampleY)
+      // We must ensure the non-subsampled sizes are a multiple of the
+      // subsampling factors
+      const RectSize imageSize{
+        subsampledImageSize.width * subsampleX,
+        subsampledImageSize.height * subsampleY,
+      };
+      const RectSize rectSize{
+        subsampledRectSize.width * subsampleX,
+        subsampledRectSize.height * subsampleY,
       };
 
       int channels;
@@ -997,17 +1204,19 @@ namespace TiffCraft
       if (isPlanar)
       { // Planar images: use 3 separate images for Y, Cb, and Cr planes
         channels = 1;
+        // Intermediate images uses padded sizes
         images = {
-          Image::make<DstType>(imageRect),
-          Image::make<DstType>(subsampledRect),
-          Image::make<DstType>(subsampledRect),
+          Image::make<DstType>(imageSize),
+          Image::make<DstType>(subsampledImageSize),
+          Image::make<DstType>(subsampledImageSize),
         };
         copyRectSize = rectSize;
       }
       else
       { // Chunky images: use a subsampled image with YCbCr blocks as pixels
         channels = subsampleX * subsampleY + 2; // Y + Cb + Cr
-        images = { Image::make<DstType>(subsampledRect, channels) };
+        // Intermediate images uses padded sizes
+        images = { Image::make<DstType>(subsampledImageSize, channels) };
         copyRectSize = subsampledRectSize;
       }
 
@@ -1026,33 +1235,33 @@ namespace TiffCraft
       {
         auto makeYCbCr =
           [&](const std::byte** rows, const Vec2i* indices,
-              [[maybe_unused]] int w, [[maybe_unused]] int h) -> YCbCr {
+              [[maybe_unused]] size_t w, [[maybe_unused]] size_t h) -> YCbCr {
             return {
               *reinterpret_cast<const uint8_t*>(rows[0] + indices[0].x),
               *reinterpret_cast<const uint8_t*>(rows[1] + indices[1].x),
               *reinterpret_cast<const uint8_t*>(rows[2] + indices[2].x),
             };
           };
-        image_ = Image::make<DstType>(imageRect, 3);
+        image_ = Image::make<DstType>(imageSize, 3);
         convertYCbCrToRgb_(
           image_, images, yCbCrCoefficients, referenceBlackWhiteYCbCr, makeYCbCr);
       }
       else
       {
-        Image* dstImage = images.data();
+        Image* dstImage{ images.data() };
 
         if (yCbCrSubsampling.isSubsampled()) {
-          image_ = Image::make<DstType>(imageRect, 3);
+          image_ = Image::make<DstType>(imageSize, 3);
           dstImage = &image_;
         }
 
-        const int blockSize = images.front().colStride;
-        const int cbOffset = blockSize - 2;
-        const int crOffset = blockSize - 1;
+        const size_t blockSize = images.front().colStride;
+        const size_t cbOffset = blockSize - 2;
+        const size_t crOffset = blockSize - 1;
         auto makeYCbCr =
-          [&](const std::byte** rows, const Vec2i* indices, int w, int h) -> YCbCr {
+          [&](const std::byte** rows, const Vec2i* indices, size_t w, size_t h) -> YCbCr {
             const std::byte* block = rows[0] + indices[0].x * blockSize;
-            const int row = h % subsampleY, col = w % subsampleX;
+            const size_t row = h % subsampleY, col = w % subsampleX;
             return {
               *reinterpret_cast<const uint8_t*>(block + (row * subsampleX + col)),
               *reinterpret_cast<const uint8_t*>(block + cbOffset),
@@ -1067,6 +1276,11 @@ namespace TiffCraft
           image_ = std::move(*dstImage);
         }
       }
+
+      // Adjust the destination image size to remove any padding from the
+      // intermediate image
+      image_.width = origImageSize.width;
+      image_.height = origImageSize.height;
     }
   private:
     struct LUT {
@@ -1130,9 +1344,9 @@ namespace TiffCraft
       std::vector<int32_t> cbgLUT(256), crgLUT(256);
       for (int i = 0; i < 256; ++i) {
         const uint8_t i8 = static_cast<uint8_t>(i & 0xff);
-        const int32_t y = refBlackWhite.map<0, 255.0f>(i8);
-        const int32_t cb = refBlackWhite.map<1, 127.0f>(i8);
-        const int32_t cr = refBlackWhite.map<2, 127.0f>(i8);
+        const float y = refBlackWhite.map<0, 255.0f>(i8);
+        const float cb = refBlackWhite.map<1, 127.0f>(i8);
+        const float cr = refBlackWhite.map<2, 127.0f>(i8);
         yLUT[i] = LUT::toFixed(y);
         cbbLUT[i] = LUT::toFixed(cb * Lbb);
         crrLUT[i] = LUT::toFixed(cr * Lrr);
@@ -1156,6 +1370,10 @@ namespace TiffCraft
         throw std::invalid_argument{
           "YCbCr to RGB conversion requires at least 1 source image"};
       }
+      if (dstImage.isEmpty()) {
+        // No destination image, return early
+        return;
+      }
 
       auto channel = [&](std::byte* pixel, size_t index) -> uint8_t& {
         return *reinterpret_cast<uint8_t*>(pixel + index * dstImage.chanStride);
@@ -1167,8 +1385,8 @@ namespace TiffCraft
       std::vector<Vec2i> subsample( srcImages.size() );
       for (size_t i = 0; i < srcImages.size(); ++i) {
         srcPlanes[i] = srcImages[i].dataPtr<std::byte>();
-        subsample[i] = { roundUpDiv(dstImage.width, srcImages[i].width),
-                         roundUpDiv(dstImage.height, srcImages[i].height) };
+        subsample[i] = { toInt(roundUpDiv(dstImage.width, srcImages[i].width)),
+                         toInt(roundUpDiv(dstImage.height, srcImages[i].height)) };
       }
 
       std::vector<const std::byte*> srcRows( srcPlanes.size() );
@@ -1177,14 +1395,14 @@ namespace TiffCraft
       std::byte* pixels = dstImage.dataPtr<std::byte>();
       for (size_t h = 0; h < dstImage.height; ++h) {
         for (size_t i = 0; i < srcImages.size(); ++i) {
-          const size_t hi = h / subsample[i].y;
+          const int hi = static_cast<int>(h) / subsample[i].y;
           srcRows[i] = srcPlanes[i] + hi * srcImages[i].rowStride;
           index[i].y = hi;
         }
         std::byte* row = pixels + h * dstImage.rowStride;
         for (size_t w = 0; w < dstImage.width; ++w) {
           for (size_t i = 0; i < srcImages.size(); ++i) {
-            index[i].x = w / subsample[i].x;
+            index[i].x = static_cast<int>(w) / subsample[i].x;
           }
           const Rgb8 rgb = lut.toRGB(makeYCbCr(srcRows.data(), index.data(), w, h));
           std::byte* pixelPtr = row + w * dstImage.colStride;
@@ -1258,7 +1476,7 @@ namespace TiffCraft
         tryToExport<TiffExporterYCbCr<uint8_t>>(header, ifd, imageData);
       }
 
-      if (!exported_ || image_.dataSize() == 0)
+      if (!exported_)
       { // image was not exported
         throw FormatNotSupportedError("No exporter can handle this image");
       }

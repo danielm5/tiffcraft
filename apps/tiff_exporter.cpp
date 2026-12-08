@@ -57,7 +57,7 @@ int main(int argc, char* argv[]) {
   const std::string output_file = (argc >= 3) ? argv[2] : "output.png";
 
   LoadParams loadParams;
-  loadParams.ifdIndex = 0; // Load the first IFD by default
+  loadParams.ifdIndex = uint16_t{0}; // Load the first IFD by default
 
   TiffExporterAny tiffExporter;
 
@@ -101,13 +101,13 @@ Image convertImageTo8Bits(Image image)
 
     auto* dst = image8.dataPtr<uint8_t>();
 
-    for (int h = 0; h < image.height; ++h) {
+    for (size_t h = 0; h < image.height; ++h) {
       const auto* srcRow = src + h * srcRowStride;
       auto* dstRow = dst + h * image8.rowStride;
-      for (int w = 0; w < image.width; ++w) {
+      for (size_t w = 0; w < image.width; ++w) {
         const auto* srcPixel = srcRow + w * srcColStride;
         auto* dstPixel = dstRow + w * image8.colStride;
-        for (int c = 0; c < image.channels; ++c) {
+        for (size_t c = 0; c < image.channels; ++c) {
           const auto* srcChan = srcPixel + c * srcChanStride;
           auto* dstChan = dstPixel + c * image8.chanStride;
           *dstChan = static_cast<uint8_t>(*srcChan >> srcShift);
@@ -144,8 +144,10 @@ void saveImage(const std::string& filename, const Image& image)
     if (image.colStride != 1 || image.chanStride != 1) {
       throw std::runtime_error("Invalid strides for single channel 8-bit image");
     }
-    if (!stbi_write_png(filename.c_str(), image.width, image.height, image.channels,
-          reinterpret_cast<const uint8_t*>(image.data.data()), image.rowStride)) {
+    if (!stbi_write_png(filename.c_str(),
+          toInt(image.width), toInt(image.height), toInt(image.channels),
+          reinterpret_cast<const uint8_t*>(image.data.data()),
+          toInt(image.rowStride))) {
       throw std::runtime_error("Failed to save PNG image");
     }
     return; // Success
@@ -156,8 +158,10 @@ void saveImage(const std::string& filename, const Image& image)
     if (image.colStride != 3 || image.chanStride != 1) {
       throw std::runtime_error("Invalid strides for 3-channel 8-bit RGB image");
     }
-    if (!stbi_write_png(filename.c_str(), image.width, image.height, image.channels,
-          reinterpret_cast<const uint8_t*>(image.data.data()), image.rowStride)) {
+    if (!stbi_write_png(filename.c_str(),
+          toInt(image.width), toInt(image.height), toInt(image.channels),
+          reinterpret_cast<const uint8_t*>(image.data.data()),
+          toInt(image.rowStride))) {
       throw std::runtime_error("Failed to save PNG image");
     }
     return; // Success

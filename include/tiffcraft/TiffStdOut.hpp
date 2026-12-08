@@ -158,7 +158,7 @@ namespace TiffCraft {
     // For ASCII type, print as a string
     os << " " << std::string(reinterpret_cast<const char*>(entry.values()), entry.bytes() - 1);
   } else {
-    for (int i = 0; i < entry.count(); ++i) {
+    for (size_t i = 0; i < entry.count(); ++i) {
       const std::byte* value = entry.values() + i * TiffCraft::typeBytes(entry.type());
       switch (entry.type()) {
         case Type::BYTE:
@@ -245,7 +245,7 @@ namespace TiffCraft {
   os << "TIFF IMAGE START -----------------------\n"
      << image.header()
      << "IFD count: " << image.ifds().size() << "\n";
-  for (int i = 0; i < image.ifds().size(); ++i) {
+  for (size_t i = 0; i < image.ifds().size(); ++i) {
     os << std::setw(2) << i << ") " << image.ifds()[i];
   }
   os << "TIFF IMAGE END -------------------------\n";

@@ -42,9 +42,9 @@ int main(int argc, char* argv[]) {
   std::cout << "Loading image: " << argv[1] << std::endl;
 
   TiffCraft::load(argv[1],
-    [](const TiffCraft::TiffImage::Header& header,
-        const TiffCraft::TiffImage::IFD& ifd,
-        TiffCraft::TiffImage::ImageData imageData) {
+    []([[maybe_unused]] const TiffCraft::TiffImage::Header& header,
+       const TiffCraft::TiffImage::IFD& ifd,
+       TiffCraft::TiffImage::ImageData imageData) {
       std::cout << "Loaded IFD with " << ifd.entries().size()
                 << " entries." << std::endl;
 

@@ -1,4 +1,6 @@
 
+tiffcraft_enable_warnings()
+
 add_executable(tiff_image_example tiff_image.cpp)
 target_link_libraries(tiff_image_example PRIVATE TiffCraft)
 

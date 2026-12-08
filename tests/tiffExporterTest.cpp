@@ -65,8 +65,8 @@ void compareToReference(
   REQUIRE (image.height == refImg.height);
   REQUIRE (image.channels == channels);
   REQUIRE (image.bitDepth == bitDepth);
-  REQUIRE (image.dataSize() == channels * refImg.width * refImg.height * (bitDepth / 8));
-  REQUIRE (image.dataSize<PixelType>() == refImg.pixels.size());
+  REQUIRE (image.dataSize() >= channels * refImg.width * refImg.height * (bitDepth / 8));
+  REQUIRE (image.dataSize<PixelType>() >= refImg.pixels.size());
   REQUIRE (image.dataPtr() != nullptr);
   if constexpr (netpbm::is_rgb_v<PixelType>) {
     using T = typename PixelType::value_type;
@@ -120,7 +120,7 @@ void TestExporter(const std::vector<std::string>& testFiles,
   if (testFiles.size() % 2 != 0) {
     throw std::runtime_error("Test files must be in pairs.");
   }
-  LoadParams loadParams{ .ifdIndex = 0 };
+  LoadParams loadParams{ .ifdIndex = uint16_t{0} };
   Exporter exporter;
   for (size_t i = 0; i < testFiles.size() / 2; ++i) {
     const auto tiffFilePath = getFilePath(testFiles[2*i + 0]);
@@ -139,39 +139,251 @@ void TestExporter(const std::vector<std::string>& testFiles,
     try { // Gray 8bits
       compareToReference<uint8_t>(image, refFilePath, margin.value_or(1));
       continue;
-    } catch (const std::exception& ex) { /* ignore */ }
+    } catch (const std::exception&) { /* ignore */ }
 
     try { // Gray 16bits
       compareToReference<uint16_t>(image, refFilePath, margin.value_or(1));
       continue;
-    } catch (const std::exception& ex) { /* ignore */ }
+    } catch (const std::exception&) { /* ignore */ }
 
     try { // Gray 32bits
       compareToReference<uint32_t>(image, refFilePath, margin.value_or(0));
       continue;
-    } catch (const std::exception& ex) { /* ignore */ }
+    } catch (const std::exception&) { /* ignore */ }
 
     try { // RGB 8bits
       compareToReference<netpbm::RGB8>(image, refFilePath, margin.value_or(1));
       continue;
-    } catch (const std::exception& ex) { /* ignore */ }
+    } catch (const std::exception&) { /* ignore */ }
 
     try { // RGB 16bits
       compareToReference<netpbm::RGB16>(image, refFilePath, margin.value_or(1));
       continue;
-    } catch (const std::exception& ex) { /* ignore */ }
+    } catch (const std::exception&) { /* ignore */ }
 
     try { // RGB 32bits
       compareToReference<netpbm::RGB32>(image, refFilePath, margin.value_or(0));
       continue;
-    } catch (const std::exception& ex) { /* ignore */ }
+    } catch (const std::exception&) { /* ignore */ }
 
     try { // Bitmap 1bit
       compareToReference<bool>(image, refFilePath, margin.value_or(0));
       continue;
-    } catch (const std::exception& ex) { /* ignore */ }
+    } catch (const std::exception&) { /* ignore */ }
 
     FAIL(("Unsupported reference file format: " + refFilePath.string()));
+  }
+}
+
+TEST_CASE("Image isPlanar with padded tiles") {
+  TiffExporterRgb<uint8_t> exporter;
+  load(getFilePath("compression_images/packbits-rgb-planar-tiled.tif").string(),
+       std::ref(exporter));
+  CHECK(exporter.image().isPlanar());
+
+  load(getFilePath("compression_images/packbits-rgb-chunky-tiled.tif").string(),
+       std::ref(exporter));
+  CHECK_FALSE(exporter.image().isPlanar());
+
+  CHECK(Image::make<uint8_t>(1, 1, 3, true).isPlanar());
+  CHECK_FALSE(Image::make<uint8_t>(1, 1, 1, true).isPlanar());
+}
+
+TEST_CASE("TiffExporterRectTest") {
+  auto makeIfd = [](std::optional<uint32_t> tileWidth,
+                    std::optional<uint32_t> tileHeight,
+                    std::optional<int64_t> rowsPerStrip = std::nullopt) {
+    std::stringstream stream;
+    writeValue(stream, static_cast<uint16_t>(
+      2 + tileWidth.has_value() + tileHeight.has_value() + rowsPerStrip.has_value()));
+    auto entry = [&](Tag tag, uint32_t value) {
+      writeValue(stream, static_cast<uint16_t>(tag));
+      writeValue(stream, static_cast<uint16_t>(Type::LONG));
+      writeValue(stream, uint32_t{1});
+      writeValue(stream, value);
+    };
+    entry(Tag::ImageWidth, 32);
+    entry(Tag::ImageLength, 24);
+    if (rowsPerStrip) {
+      writeValue(stream, static_cast<uint16_t>(Tag::RowsPerStrip));
+      writeValue(stream, static_cast<uint16_t>(
+        *rowsPerStrip < 0 ? Type::SLONG : Type::LONG));
+      writeValue(stream, uint32_t{1});
+      writeValue(stream, static_cast<uint32_t>(*rowsPerStrip));
+    }
+    if (tileWidth) entry(Tag::TileWidth, *tileWidth);
+    if (tileHeight) entry(Tag::TileLength, *tileHeight);
+    return TiffImage::IFD::read(stream);
+  };
+
+  bool tiled = false;
+  const auto strips = TiffExporter::getRectSize(makeIfd(std::nullopt, std::nullopt), &tiled);
+  CHECK_FALSE(tiled);
+  CHECK(strips.width == 32);
+  CHECK(strips.height == 24);
+  const auto tiles = TiffExporter::getRectSize(makeIfd(16, 16), &tiled);
+  CHECK(tiled);
+  CHECK(tiles.width == 16);
+  CHECK(tiles.height == 16);
+  CHECK_THROWS_WITH(TiffExporter::getRectSize(makeIfd(16, std::nullopt)),
+                    "Invalid IFD: TileWidth and TileLength must both be present or absent");
+  CHECK_THROWS_WITH(TiffExporter::getRectSize(makeIfd(std::nullopt, 16)),
+                    "Invalid IFD: TileWidth and TileLength must both be present or absent");
+  CHECK_THROWS_AS(TiffExporter::getRectSize(makeIfd(0, 16)), std::invalid_argument);
+  CHECK_THROWS_AS(TiffExporter::getRectSize(makeIfd(16, 0)), std::invalid_argument);
+  CHECK_THROWS_AS(TiffExporter::getRectSize(makeIfd(0, 0)), std::invalid_argument);
+
+  { // Invalid strip heights must be rejected before they are used as divisors.
+    CHECK_THROWS_WITH(TiffExporter::getRectSize(makeIfd(std::nullopt, std::nullopt, 0)),
+                      "Invalid RowsPerStrip value");
+    CHECK(TiffExporter::getRectSize(makeIfd(std::nullopt, std::nullopt, 10)).height == 10);
+    CHECK(TiffExporter::getRectSize(makeIfd(std::nullopt, std::nullopt, 25)).height == 24);
+    CHECK(TiffExporter::getRectSize(makeIfd(std::nullopt, std::nullopt, 2147483648LL)).height == 24);
+    CHECK(TiffExporter::getRectSize(makeIfd(std::nullopt, std::nullopt, 4294967295LL)).height == 24);
+  }
+  { // RowsPerStrip is ignored for tiled images.
+    CHECK(TiffExporter::getRectSize(makeIfd(16, 16, 0)).height == 16);
+    CHECK(TiffExporter::getRectSize(makeIfd(16, 16, -1)).height == 16);
+  }
+  auto makeTestImage = [](uint32_t width, uint32_t height, uint32_t rowsPerStrip,
+                          bool ycbcr = false, bool tiled = false, bool noTiles = false) {
+    std::stringstream stream;
+    auto le16 = [&](uint16_t value) {
+      writeValue(stream, value, std::endian::native != std::endian::little);
+    };
+    auto le32 = [&](uint32_t value) {
+      writeValue(stream, value, std::endian::native != std::endian::little);
+    };
+    auto entry = [&](Tag tag, Type type, uint32_t value, uint32_t count = 1) {
+      le16(static_cast<uint16_t>(tag));
+      le16(static_cast<uint16_t>(type));
+      le32(count);
+      le32(value);
+    };
+    stream.write("II", 2);
+    le16(42);
+    le32(8);
+    le16(tiled ? 10 : 9);
+    const uint32_t dataOffset = tiled ? 134 : 122;
+    entry(Tag::ImageWidth, Type::LONG, width);
+    entry(Tag::ImageLength, Type::LONG, height);
+    entry(Tag::BitsPerSample, Type::SHORT, ycbcr ? dataOffset : 8, ycbcr ? 3 : 1);
+    entry(Tag::Compression, Type::SHORT, 1);
+    entry(Tag::PhotometricInterpretation, Type::SHORT, ycbcr ? 6 : 1);
+    if (!tiled) entry(Tag::StripOffsets, Type::LONG, dataOffset + (ycbcr ? 6 : 0));
+    entry(Tag::SamplesPerPixel, Type::SHORT, ycbcr ? 3 : 1);
+    if (tiled) {
+      entry(Tag::TileWidth, Type::LONG, 16);
+      entry(Tag::TileLength, Type::LONG, 16);
+      entry(Tag::TileOffsets, Type::LONG, noTiles ? 0 : dataOffset + (ycbcr ? 6 : 0),
+            noTiles ? 0 : 1);
+      entry(Tag::TileByteCounts, Type::LONG, noTiles ? 0 : 4, noTiles ? 0 : 1);
+    } else {
+      entry(Tag::RowsPerStrip, Type::LONG, rowsPerStrip);
+      entry(Tag::StripByteCounts, Type::LONG, 4);
+    }
+    le32(0);
+    if (ycbcr) {
+      le16(8);
+      le16(8);
+      le16(8);
+    }
+    le32(0);
+    return stream;
+  };
+  { // Loading a stripped image with RowsPerStrip = 0 must throw rather than divide by zero.
+    auto stream = makeTestImage(2, 2, 0);
+    TiffExporterAny exporter;
+    CHECK_THROWS_WITH(load(stream, std::ref(exporter)), "Invalid RowsPerStrip value");
+  }
+  { // The infinite RowsPerStrip value represents a single strip.
+    auto stream = makeTestImage(2, 2, uint32_t{0xffffffff});
+    TiffExporterAny exporter;
+    REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+    CHECK(exporter.image().width == 2);
+    CHECK(exporter.image().height == 2);
+    CHECK(exporter.image().data == std::vector<std::byte>(4, std::byte{0}));
+  }
+  { // Zero-sized stripped images contain no pixels.
+    for (const auto& [width, height] :
+         { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
+      auto stream = makeTestImage(width, height, 2);
+      TiffExporterGray<uint8_t> exporter;
+      CHECK_NOTHROW(load(stream, std::ref(exporter)));
+      CHECK(exporter.image().width == width);
+      CHECK(exporter.image().height == height);
+      CHECK(exporter.image().data.empty());
+    }
+  }
+  { // Zero-sized YCbCr images contain no pixels.
+    for (const auto& [width, height] :
+         { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
+      auto stream = makeTestImage(width, height, 2, true);
+      TiffExporterYCbCr<uint8_t> exporter;
+      CHECK_NOTHROW(load(stream, std::ref(exporter)));
+      CHECK(exporter.image().width == width);
+      CHECK(exporter.image().height == height);
+      CHECK(exporter.image().channels == 3);
+      CHECK(exporter.image().data.empty());
+    }
+  }
+  { // Zero-sized tiled images contain no pixels.
+    for (const auto& [width, height] :
+         { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
+      auto gray = makeTestImage(width, height, 2, false, true);
+      auto ycbcr = makeTestImage(width, height, 2, true, true);
+      TiffExporterGray<uint8_t> grayExporter;
+      TiffExporterYCbCr<uint8_t> ycbcrExporter;
+      CHECK_NOTHROW(load(gray, std::ref(grayExporter)));
+      CHECK_NOTHROW(load(ycbcr, std::ref(ycbcrExporter)));
+      CHECK(grayExporter.image().width == width);
+      CHECK(grayExporter.image().height == height);
+      CHECK(grayExporter.image().data.empty());
+      CHECK(ycbcrExporter.image().width == width);
+      CHECK(ycbcrExporter.image().height == height);
+      CHECK(ycbcrExporter.image().channels == 3);
+      CHECK(ycbcrExporter.image().data.empty());
+    }
+  }
+  SUBCASE("Zero-sized tiled grayscale images without tiles") {
+    for (const auto& [width, height] :
+         { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
+      INFO("width = ", width, ", height = ", height);
+      auto stream = makeTestImage(width, height, 2, false, true, true);
+      TiffExporterGray<uint8_t> exporter;
+      REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+      CHECK(exporter.image().width == width);
+      CHECK(exporter.image().height == height);
+      CHECK(exporter.image().data.empty());
+    }
+  }
+  SUBCASE("Zero-sized tiled YCbCr images without tiles") {
+    for (const auto& [width, height] :
+         { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
+      INFO("width = ", width, ", height = ", height);
+      auto stream = makeTestImage(width, height, 2, true, true, true);
+      TiffExporterYCbCr<uint8_t> exporter;
+      REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+      CHECK(exporter.image().width == width);
+      CHECK(exporter.image().height == height);
+      CHECK(exporter.image().channels == 3);
+      CHECK(exporter.image().data.empty());
+    }
+  }
+  SUBCASE("Zero-sized tiled images with TiffExporterAny") {
+    for (const auto& [width, height] :
+         { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
+      INFO("width = ", width, ", height = ", height);
+      for (const bool ycbcr : { false, true }) {
+        auto stream = makeTestImage(width, height, 2, ycbcr, true, true);
+        TiffExporterAny exporter;
+        REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+        CHECK(exporter.image().width == width);
+        CHECK(exporter.image().height == height);
+        CHECK(exporter.image().channels == (ycbcr ? 3 : 1));
+        CHECK(exporter.image().data.empty());
+      }
+    }
   }
 }
 
@@ -248,6 +460,31 @@ TEST_CASE("TiffExporterPaletteTest") {
     };
     using Exporter = TiffExporterPalette<uint16_t>;
     TestExporter<Exporter>(testFiles);
+  }
+  { // Large sample depths cannot fit in a small color map.
+    for (uint16_t bits : { uint16_t{30}, uint16_t{31}, uint16_t{32} }) {
+      std::stringstream stream;
+      writeValue(stream, uint16_t{4});
+      auto entry = [&](Tag tag, uint32_t count, uint32_t value) {
+        writeValue(stream, static_cast<uint16_t>(tag));
+        writeValue(stream, static_cast<uint16_t>(Type::SHORT));
+        writeValue(stream, count);
+        writeValue(stream, value);
+      };
+      entry(Tag::BitsPerSample, 1, bits);
+      entry(Tag::PhotometricInterpretation, 1, 3);
+      entry(Tag::SamplesPerPixel, 1, 1);
+      entry(Tag::ColorMap, 3, 54);
+      writeValue(stream, uint32_t{0});
+      writeValue(stream, uint16_t{0});
+      writeValue(stream, uint16_t{0});
+      writeValue(stream, uint16_t{0});
+
+      const auto ifd = TiffImage::IFD::read(stream);
+      TiffExporterPalette<uint8_t> exporter;
+      CHECK_THROWS_WITH(exporter(TiffImage::Header{}, ifd, {}),
+                        "Color map size does not match bits per sample");
+    }
   }
 }
 
@@ -372,19 +609,15 @@ TEST_CASE("TiffExporterYCbCrTest") {
   }
   { // YCbCr 8 bits - Planar images
     std::vector<std::string> testFiles = {
-      // packed planar images
-      "ycbcr_images/ycbcr-planar-packed-1x1.tif", "reference_images/ycbcr-planar-packed-1x1.ppm",
-      "ycbcr_images/ycbcr-planar-packed-2x1.tif", "reference_images/ycbcr-planar-packed-2x1.ppm",
-      "ycbcr_images/ycbcr-planar-packed-2x2.tif", "reference_images/ycbcr-planar-packed-2x2.ppm",
-      "ycbcr_images/ycbcr-planar-packed-4x1.tif", "reference_images/ycbcr-planar-packed-4x1.ppm",
-      "ycbcr_images/ycbcr-planar-packed-4x2.tif", "reference_images/ycbcr-planar-packed-4x2.ppm",
-      "ycbcr_images/ycbcr-planar-packed-4x4.tif", "reference_images/ycbcr-planar-packed-4x4.ppm",
-      // padded planar images
-      "ycbcr_images/ycbcr-planar-padded-2x1.tif", "reference_images/ycbcr-planar-padded-2x1.ppm",
-      "ycbcr_images/ycbcr-planar-padded-2x2.tif", "reference_images/ycbcr-planar-padded-2x2.ppm",
-      "ycbcr_images/ycbcr-planar-padded-4x1.tif", "reference_images/ycbcr-planar-padded-4x1.ppm",
-      "ycbcr_images/ycbcr-planar-padded-4x2.tif", "reference_images/ycbcr-planar-padded-4x2.ppm",
-      "ycbcr_images/ycbcr-planar-padded-4x4.tif", "reference_images/ycbcr-planar-padded-4x4.ppm",
+      // planar images
+      "ycbcr_images/ycbcr-planar-1x1.tif", "reference_images/ycbcr-planar-1x1.ppm",
+      "ycbcr_images/ycbcr-planar-2x1.tif", "reference_images/ycbcr-planar-2x1.ppm",
+      "ycbcr_images/ycbcr-planar-2x2.tif", "reference_images/ycbcr-planar-2x2.ppm",
+      "ycbcr_images/ycbcr-planar-4x1.tif", "reference_images/ycbcr-planar-4x1.ppm",
+      "ycbcr_images/ycbcr-planar-4x2.tif", "reference_images/ycbcr-planar-4x2.ppm",
+      "ycbcr_images/ycbcr-planar-4x4.tif", "reference_images/ycbcr-planar-4x4.ppm",
+      // Chroma varies across strip boundaries, including the final partial strip.
+      "ycbcr_images/ycbcr-planar-4x4-varying.tif", "reference_images/ycbcr-planar-4x4-varying.ppm",
     };
     using Exporter = TiffExporterYCbCr<uint8_t>;
     TestExporter<Exporter>(testFiles);
@@ -405,6 +638,9 @@ TEST_CASE("TiffExporterYCbCrTest") {
       "ycbcr_images/ycbcr-planar-tiled-4x1.tif", "reference_images/ycbcr-planar-tiled-4x1.ppm",
       "ycbcr_images/ycbcr-planar-tiled-4x2.tif", "reference_images/ycbcr-planar-tiled-4x2.ppm",
       "ycbcr_images/ycbcr-planar-tiled-4x4.tif", "reference_images/ycbcr-planar-tiled-4x4.ppm",
+      "ycbcr_images/ycbcr-planar-tiled-4x4-small.tif", "reference_images/ycbcr-planar-tiled-4x4-small.ppm",
+      "ycbcr_images/ycbcr-planar-tiled-4x4-aligned.tif", "reference_images/ycbcr-planar-tiled-4x4-aligned.ppm",
+      "ycbcr_images/ycbcr-planar-tiled-4x4-varying.tif", "reference_images/ycbcr-planar-tiled-4x4-varying.ppm",
     };
     using Exporter = TiffExporterYCbCr<uint8_t>;
     TestExporter<Exporter>(testFiles);
@@ -414,8 +650,12 @@ TEST_CASE("TiffExporterYCbCrTest") {
       "ycbcr_images/ycbcr-color-coeffs-bt709.tif", "reference_images/ycbcr-color-coeffs-bt709.ppm",
       "ycbcr_images/ycbcr-color-refbw-limited-range.tif", "reference_images/ycbcr-color-refbw-limited-range.ppm",
     };
+    // We use `float` calculations when we apply reference black/white which is
+    // more precise than the integer calculations used by libtiff. The reference
+    // images were generated with libtiff, so we allow a small margin of error.
+    constexpr int margin = 2;
     using Exporter = TiffExporterYCbCr<uint8_t>;
-    TestExporter<Exporter>(testFiles);
+    TestExporter<Exporter>(testFiles, margin);
   }
 }
 
@@ -463,6 +703,188 @@ TEST_CASE("TiffExporterLibTiffPicsTest") {
     };
     using Exporter = TiffExporterYCbCr<uint8_t>;
     TestExporter<Exporter>(testFiles);
+  }
+}
+
+TEST_CASE("TiffExporterPackBitsTest") {
+  { // Gray up to 8 bits
+    std::vector<std::string> testFiles = {
+      "libtiff-pics/cramps.tif",
+      "reference_images/cramps.pgm",
+      "compression_images/packbits-gray-small-tile.tif",
+      "reference_images/packbits-gray-small-tile.pgm",
+      "compression_images/packbits-gray-edge-tile.tif",
+      "reference_images/flower-minisblack-08.pgm",
+      "compression_images/packbits-gray-02.tif",
+      "reference_images/flower-minisblack-02.pgm",
+      "compression_images/packbits-gray-04.tif",
+      "reference_images/flower-minisblack-04.pgm",
+    };
+    using Exporter = TiffExporterGray<uint8_t>;
+    TestExporter<Exporter>(testFiles);
+  }
+  { // Gray 16 bits
+    std::vector<std::string> testFiles = {
+      "compression_images/packbits-gray-16.tif",
+      "reference_images/flower-minisblack-16.pgm",
+    };
+    using Exporter = TiffExporterGray<uint16_t>;
+    TestExporter<Exporter>(testFiles);
+  }
+  { // One-bit rows with padding bits at the right edge
+    std::vector<std::string> testFiles = {
+      "compression_images/packbits-bilevel-unaligned.tif",
+      "reference_images/packbits-bilevel-unaligned.pbm",
+    };
+    using Exporter = TiffExporterGray<uint8_t>;
+    TestExporter<Exporter>(testFiles);
+  }
+  { // Palette up to 8 bits
+    std::vector<std::string> testFiles = {
+      "libtiff-pics/jello.tif",
+      "reference_images/jello.ppm",
+      "compression_images/packbits-palette-02.tif",
+      "reference_images/flower-palette-02.ppm",
+      "compression_images/packbits-palette-04.tif",
+      "reference_images/flower-palette-04.ppm",
+      "compression_images/packbits-palette-02-tiled.tif",
+      "reference_images/flower-palette-02.ppm",
+    };
+    using Exporter = TiffExporterPalette<uint8_t>;
+    TestExporter<Exporter>(testFiles);
+  }
+  { // RGB 8 bits
+    std::vector<std::string> testFiles = {
+    "compression_images/packbits-rgb-chunky.tif",
+    "reference_images/flower-rgb-contig-08.ppm",
+    "compression_images/packbits-rgb-planar.tif",
+    "reference_images/flower-rgb-planar-08.ppm",
+    "compression_images/packbits-rgb-planar-multistrip.tif",
+    "reference_images/flower-rgb-planar-08.ppm",
+    // Both layouts have partial tiles at the right and bottom edges.
+    "compression_images/packbits-rgb-chunky-tiled.tif",
+    "reference_images/flower-rgb-contig-08.ppm",
+    "compression_images/packbits-rgb-planar-tiled.tif",
+    "reference_images/flower-rgb-planar-08.ppm",
+    };
+    using Exporter = TiffExporterRgb<uint8_t>;
+    TestExporter<Exporter>(testFiles);
+  }
+  { // 16-bit RGB in strips.
+    std::vector<std::string> testFiles = {
+      "compression_images/packbits-rgb-chunky-16.tif",
+      "reference_images/flower-rgb-contig-16.ppm",
+    };
+    TestExporter<TiffExporterRgb<uint16_t>>(testFiles, 0);
+    TestExporter<TiffExporterAny>(testFiles, 0);
+  }
+  { // YCbCr with full-resolution and 2x2 subsampled chroma.
+    std::vector<std::string> testFiles = {
+      "compression_images/packbits-ycbcr-chunky-1x1.tif",
+      "reference_images/ycbcr-chunky-1x1.ppm",
+      "compression_images/packbits-ycbcr-chunky-2x2.tif",
+      "reference_images/ycbcr-chunky-2x2.ppm",
+      "compression_images/packbits-ycbcr-chunky-tiled-1x1.tif",
+      "reference_images/ycbcr-chunky-tiled-1x1.ppm",
+      "compression_images/packbits-ycbcr-chunky-tiled-2x2.tif",
+      "reference_images/ycbcr-chunky-tiled-2x2.ppm",
+      "compression_images/packbits-ycbcr-planar-tiled-1x1.tif",
+      "reference_images/ycbcr-planar-tiled-1x1.ppm",
+    };
+    TestExporter<TiffExporterYCbCr<uint8_t>>(testFiles);
+    TestExporter<TiffExporterAny>(testFiles);
+  }
+}
+
+TEST_CASE("Unsupported compression export") {
+  // Build 1x1 stripped images with an invalid compression value, rather than
+  // relying on a particular codec remaining unsupported.
+  auto makeImage = [](uint16_t channels, uint16_t compression, uint16_t photometric) {
+    std::stringstream stream;
+    auto le16 = [&stream](uint16_t v) {
+      const char bytes[2] = { static_cast<char>(v & 0xff), static_cast<char>((v >> 8) & 0xff) };
+      stream.write(bytes, sizeof(bytes));
+    };
+    auto le32 = [&stream](uint32_t v) {
+      const char bytes[4] = {
+        static_cast<char>(v & 0xff), static_cast<char>((v >> 8) & 0xff),
+        static_cast<char>((v >> 16) & 0xff), static_cast<char>((v >> 24) & 0xff)
+      };
+      stream.write(bytes, sizeof(bytes));
+    };
+    auto entry = [&le16, &le32](Tag tag, Type type, uint32_t count, uint32_t value) {
+      le16(static_cast<uint16_t>(tag));
+      le16(static_cast<uint16_t>(type));
+      le32(count);
+      le32(value);
+    };
+    const bool palette = photometric == 3;
+    const uint16_t entryCount = palette || photometric == 6 ? 10 : 9;
+    const uint32_t dataOffset = 8 + 2 + entryCount * 12 + 4;
+    const uint32_t pixelOffset = dataOffset + (channels == 3 ? 6 : 0)
+      + (palette ? 24 : 0);
+    stream.write("II", 2);
+    le16(42);
+    le32(8);
+    le16(entryCount);
+    entry(Tag::ImageWidth, Type::LONG, 1, 1);
+    entry(Tag::ImageLength, Type::LONG, 1, 1);
+    entry(Tag::BitsPerSample, Type::SHORT, channels,
+          channels == 3 ? dataOffset : palette ? 2 : 8);
+    entry(Tag::Compression, Type::SHORT, 1, compression);
+    entry(Tag::PhotometricInterpretation, Type::SHORT, 1, photometric);
+    entry(Tag::StripOffsets, Type::LONG, 1, pixelOffset);
+    entry(Tag::SamplesPerPixel, Type::SHORT, 1, channels);
+    entry(Tag::RowsPerStrip, Type::LONG, 1, 1);
+    entry(Tag::StripByteCounts, Type::LONG, 1, channels);
+    if (palette) {
+      entry(Tag::ColorMap, Type::SHORT, 12, dataOffset);
+    }
+    if (photometric == 6) {
+      entry(Tag::YCbCrSubSampling, Type::SHORT, 2, 0x00010001);
+    }
+    le32(0);
+    if (channels == 3) {
+      le16(8);
+      le16(8);
+      le16(8);
+    }
+    if (palette) {
+      for (int i = 0; i < 12; ++i) le16(0);
+    }
+    for (uint16_t i = 0; i < channels; ++i) stream.put('\0');
+    return stream;
+  };
+  { // The same images with uncompressed data are valid.
+    auto gray = makeImage(1, 1, 1);
+    auto rgb = makeImage(3, 1, 2);
+    auto palette = makeImage(1, 1, 3);
+    auto ycbcr = makeImage(3, 1, 6);
+    auto anyYCbCr = makeImage(3, 1, 6);
+    TiffExporterAny grayExporter, rgbExporter, paletteExporter, anyYCbCrExporter;
+    TiffExporterYCbCr<uint8_t> ycbcrExporter;
+    CHECK_NOTHROW(load(gray, std::ref(grayExporter)));
+    CHECK_NOTHROW(load(rgb, std::ref(rgbExporter)));
+    CHECK_NOTHROW(load(palette, std::ref(paletteExporter)));
+    CHECK_NOTHROW(load(ycbcr, std::ref(ycbcrExporter)));
+    CHECK_NOTHROW(load(anyYCbCr, std::ref(anyYCbCrExporter)));
+  }
+  { // Invalid compression is rejected by the gray, YCbCr, and generic exporters.
+    auto gray = makeImage(1, 0, 1);
+    auto anyGray = makeImage(1, 0, 1);
+    auto anyRgb = makeImage(3, 0, 2);
+    auto anyPalette = makeImage(1, 0, 3);
+    auto ycbcr = makeImage(3, 0, 6);
+    auto anyYCbCr = makeImage(3, 0, 6);
+    TiffExporterGray<uint8_t> grayExporter;
+    TiffExporterYCbCr<uint8_t> ycbcrExporter;
+    TiffExporterAny anyGrayExporter, anyRgbExporter, anyPaletteExporter, anyYCbCrExporter;
+    CHECK_THROWS_AS(load(gray, std::ref(grayExporter)), CompressionNotSupportedError);
+    CHECK_THROWS_AS(load(anyGray, std::ref(anyGrayExporter)), CompressionNotSupportedError);
+    CHECK_THROWS_AS(load(anyRgb, std::ref(anyRgbExporter)), CompressionNotSupportedError);
+    CHECK_THROWS_AS(load(anyPalette, std::ref(anyPaletteExporter)), CompressionNotSupportedError);
+    CHECK_THROWS_AS(load(ycbcr, std::ref(ycbcrExporter)), CompressionNotSupportedError);
+    CHECK_THROWS_AS(load(anyYCbCr, std::ref(anyYCbCrExporter)), CompressionNotSupportedError);
   }
 }
 
@@ -557,18 +979,14 @@ TEST_CASE("TiffExporterAnyTest") {
   }
   { // libtiff-pics
     std::vector<std::string> testFiles = {
-      "libtiff-pics/jim___ah.tif",
-      "reference_images/jim___ah.pbm",
-      "libtiff-pics/jim___cg.tif",
-      "reference_images/jim___cg.pgm",
-      "libtiff-pics/jim___dg.tif",
-      "reference_images/jim___dg.pgm",
-      "libtiff-pics/jim___gg.tif",
-      "reference_images/jim___gg.pgm",
-      "libtiff-pics/pc260001.tif",
-      "reference_images/pc260001.ppm",
-      "libtiff-pics/cramps-tile.tif",
-      "reference_images/cramps-tile.pgm",
+      "libtiff-pics/jim___ah.tif", "reference_images/jim___ah.pbm",
+      "libtiff-pics/jim___cg.tif", "reference_images/jim___cg.pgm",
+      "libtiff-pics/jim___dg.tif", "reference_images/jim___dg.pgm",
+      "libtiff-pics/jim___gg.tif", "reference_images/jim___gg.pgm",
+      "libtiff-pics/pc260001.tif", "reference_images/pc260001.ppm",
+      "libtiff-pics/dscf0013.tif", "reference_images/dscf0013.ppm",
+      "libtiff-pics/cramps-tile.tif", "reference_images/cramps-tile.pgm",
+      "libtiff-pics/jello.tif", "reference_images/jello.ppm",
     };
     TestExporter<TiffExporterAny>(testFiles);
   }
@@ -585,19 +1003,15 @@ TEST_CASE("TiffExporterAnyTest") {
   }
   { // YCbCr 8 bits - Planar images
     std::vector<std::string> testFiles = {
-      // packed planar images
-      "ycbcr_images/ycbcr-planar-packed-1x1.tif", "reference_images/ycbcr-planar-packed-1x1.ppm",
-      "ycbcr_images/ycbcr-planar-packed-2x1.tif", "reference_images/ycbcr-planar-packed-2x1.ppm",
-      "ycbcr_images/ycbcr-planar-packed-2x2.tif", "reference_images/ycbcr-planar-packed-2x2.ppm",
-      "ycbcr_images/ycbcr-planar-packed-4x1.tif", "reference_images/ycbcr-planar-packed-4x1.ppm",
-      "ycbcr_images/ycbcr-planar-packed-4x2.tif", "reference_images/ycbcr-planar-packed-4x2.ppm",
-      "ycbcr_images/ycbcr-planar-packed-4x4.tif", "reference_images/ycbcr-planar-packed-4x4.ppm",
-      // padded planar images
-      "ycbcr_images/ycbcr-planar-padded-2x1.tif", "reference_images/ycbcr-planar-padded-2x1.ppm",
-      "ycbcr_images/ycbcr-planar-padded-2x2.tif", "reference_images/ycbcr-planar-padded-2x2.ppm",
-      "ycbcr_images/ycbcr-planar-padded-4x1.tif", "reference_images/ycbcr-planar-padded-4x1.ppm",
-      "ycbcr_images/ycbcr-planar-padded-4x2.tif", "reference_images/ycbcr-planar-padded-4x2.ppm",
-      "ycbcr_images/ycbcr-planar-padded-4x4.tif", "reference_images/ycbcr-planar-padded-4x4.ppm",
+      // planar images
+      "ycbcr_images/ycbcr-planar-1x1.tif", "reference_images/ycbcr-planar-1x1.ppm",
+      "ycbcr_images/ycbcr-planar-2x1.tif", "reference_images/ycbcr-planar-2x1.ppm",
+      "ycbcr_images/ycbcr-planar-2x2.tif", "reference_images/ycbcr-planar-2x2.ppm",
+      "ycbcr_images/ycbcr-planar-4x1.tif", "reference_images/ycbcr-planar-4x1.ppm",
+      "ycbcr_images/ycbcr-planar-4x2.tif", "reference_images/ycbcr-planar-4x2.ppm",
+      "ycbcr_images/ycbcr-planar-4x4.tif", "reference_images/ycbcr-planar-4x4.ppm",
+      // Chroma varies across strip boundaries, including the final partial strip.
+      "ycbcr_images/ycbcr-planar-4x4-varying.tif", "reference_images/ycbcr-planar-4x4-varying.ppm",
     };
     TestExporter<TiffExporterAny>(testFiles);
   }
@@ -617,6 +1031,9 @@ TEST_CASE("TiffExporterAnyTest") {
       "ycbcr_images/ycbcr-planar-tiled-4x1.tif", "reference_images/ycbcr-planar-tiled-4x1.ppm",
       "ycbcr_images/ycbcr-planar-tiled-4x2.tif", "reference_images/ycbcr-planar-tiled-4x2.ppm",
       "ycbcr_images/ycbcr-planar-tiled-4x4.tif", "reference_images/ycbcr-planar-tiled-4x4.ppm",
+      "ycbcr_images/ycbcr-planar-tiled-4x4-small.tif", "reference_images/ycbcr-planar-tiled-4x4-small.ppm",
+      "ycbcr_images/ycbcr-planar-tiled-4x4-aligned.tif", "reference_images/ycbcr-planar-tiled-4x4-aligned.ppm",
+      "ycbcr_images/ycbcr-planar-tiled-4x4-varying.tif", "reference_images/ycbcr-planar-tiled-4x4-varying.ppm",
     };
     TestExporter<TiffExporterAny>(testFiles);
   }
@@ -625,14 +1042,11 @@ TEST_CASE("TiffExporterAnyTest") {
       "ycbcr_images/ycbcr-color-coeffs-bt709.tif", "reference_images/ycbcr-color-coeffs-bt709.ppm",
       "ycbcr_images/ycbcr-color-refbw-limited-range.tif", "reference_images/ycbcr-color-refbw-limited-range.ppm",
     };
-    TestExporter<TiffExporterAny>(testFiles);
-  }
-  { // YCbCr 8 bits uncompressed
-    std::vector<std::string> testFiles = {
-      "libtiff-pics/dscf0013.tif",
-      "reference_images/dscf0013.ppm",
-    };
-    TestExporter<TiffExporterAny>(testFiles);
+    // We use `float` calculations when we apply reference black/white which is
+    // more precise than the integer calculations used by libtiff. The reference
+    // images were generated with libtiff, so we allow a small margin of error.
+    constexpr int margin = 2;
+    TestExporter<TiffExporterAny>(testFiles, margin);
   }
 }
 

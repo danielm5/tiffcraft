@@ -144,8 +144,9 @@ std::ostream& write_IFD(
 {
   // We write the IFD first, and the entry data afterwards. Therefore, we need
   // calculate the offsets of the entries first.
-  const uint32_t IFD_bytes = 2 + 12 * entries.size(); // 2 bytes for the count,
-                                                      // and 12 bytes per entry
+  const uint32_t numEntries = static_cast<uint32_t>(entries.size());
+  const uint32_t IFD_bytes = 2 + 12 * numEntries; // 2 bytes for the count,
+                                                  // and 12 bytes per entry
 
   // Current position in the stream
   std::streampos currentPos = os.tellp();
@@ -191,8 +192,8 @@ TEST_CASE("TiffImage Header class") {
       HeaderBytes(uint16_t bo = 0x4949, uint16_t mn = 42, uint32_t ifdOffset = 8)
           : byteOrder(bo), magicNumber(mn), firstIFDOffset(ifdOffset)
       {
-        if (std::endian::native == std::endian::little && bo == 0x4D4D // "MM" big-endian
-            || std::endian::native == std::endian::big && bo == 0x4949) { // "II" little-endian
+        if ((std::endian::native == std::endian::little && bo == 0x4D4D) // "MM" big-endian
+          || (std::endian::native == std::endian::big && bo == 0x4949)) { // "II" little-endian
           magicNumber = std::byteswap(magicNumber);
           firstIFDOffset = std::byteswap(firstIFDOffset);
         }
@@ -429,7 +430,8 @@ TEST_CASE("TiffImage class") {
     const std::string test_file = "jim___ah.tif";
     std::cout << "Test file path: " << getTestFilePath(test_file) << std::endl;
     load(getTestFilePath(test_file),
-      [](const TiffImage::Header& header, const TiffImage::IFD& ifd, TiffImage::ImageData imageData) {
+      []([[maybe_unused]] const TiffImage::Header& header,
+         const TiffImage::IFD& ifd, TiffImage::ImageData imageData) {
         std::cout << "Loaded IFD with " << ifd.entries().size() << " entries." << std::endl;
         std::cout << "Image data size: " << imageData.size() << std::endl;
 
@@ -460,7 +462,8 @@ TEST_CASE("TiffImage class") {
     const std::string test_file = "cramps-tile.tif";
     std::cout << "Test file path: " << getTestFilePath(test_file) << std::endl;
     load(getTestFilePath(test_file),
-      [](const TiffImage::Header& header, const TiffImage::IFD& ifd, TiffImage::ImageData imageData) {
+      []([[maybe_unused]] const TiffImage::Header& header,
+         const TiffImage::IFD& ifd, TiffImage::ImageData imageData) {
         std::cout << "Loaded IFD with " << ifd.entries().size() << " entries." << std::endl;
         std::cout << "Image data size: " << imageData.size() << std::endl;
 

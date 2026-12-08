@@ -1,0 +1,7 @@
+function(tiffcraft_enable_warnings)
+  if(MSVC)
+    add_compile_options(/W4 /WX)
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+    add_compile_options(-Wall -Werror)
+  endif()
+endfunction()
