@@ -60,6 +60,7 @@
 #include <cstdio>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <iostream>
 #include <iomanip>
 
@@ -130,6 +131,55 @@ namespace TiffCraft {
       case TiffCraft::Type::FLOAT:     return "FLOAT";
       case TiffCraft::Type::DOUBLE:    return "DOUBLE";
       default:                         return "!UNKNOWN";
+    }
+  }
+
+  // The following helpers map numeric TIFF values to human-readable names.
+  // Each returns an empty string_view for unknown values, so callers can decide
+  // whether to print the numeric value alone.
+  inline std::string_view photometricInterpretationName(std::uint16_t value) {
+    switch (value) {
+      case 0:  return "WhiteIsZero";
+      case 1:  return "BlackIsZero";
+      case 2:  return "RGB";
+      case 3:  return "Palette";
+      case 4:  return "TransparencyMask";
+      case 5:  return "CMYK";
+      case 6:  return "YCbCr";
+      case 8:  return "CIELab";
+      case 9:  return "ICCLab";
+      case 10: return "ITULab";
+      default: return {};
+    }
+  }
+
+  inline std::string_view compressionName(std::uint16_t value) {
+    switch (value) {
+      case 1:     return "None";
+      case 2:     return "CCITT RLE";
+      case 3:     return "CCITT G3";
+      case 4:     return "CCITT G4";
+      case 5:     return "LZW";
+      case 6:     return "JPEG (old-style)";
+      case 7:     return "JPEG";
+      case 8:     return "Deflate";
+      case 32946: return "Deflate (legacy)";
+      case 32773: return "PackBits";
+      case 32809: return "ThunderScan";
+      case 34676: return "SGILog";
+      case 34677: return "SGILog24";
+      case 34712: return "JPEG 2000";
+      case 34892: return "Lossy JPEG";
+      case 34925: return "LZMA";
+      default:    return {};
+    }
+  }
+
+  inline std::string_view planarConfigurationName(std::uint16_t value) {
+    switch (value) {
+      case 1:  return "Chunky";
+      case 2:  return "Planar";
+      default: return {};
     }
   }
 

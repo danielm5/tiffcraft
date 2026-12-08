@@ -121,7 +121,10 @@ int main() {
 ```
 
 `toString(Tag)` and `toString(Type)` are also available as standalone helpers;
-stream operators exist for `Header`, `Entry`, `IFD`, and `TiffImage`.
+stream operators exist for `Header`, `Entry`, `IFD`, and `TiffImage`. The
+`tiff_info` app prints human-readable descriptions for common fields
+(photometric interpretation, compression, planar configuration) alongside the
+numeric values.
 
 # Features
 

@@ -74,6 +74,35 @@ TEST_CASE("toString(Type) maps every type and formats unknown types") {
   CHECK(toString(static_cast<Type>(0xFFFF)) == "!UNKNOWN");
 }
 
+TEST_CASE("photometricInterpretationName") {
+  CHECK(std::string(TiffCraft::photometricInterpretationName(0)) == "WhiteIsZero");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(1)) == "BlackIsZero");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(2)) == "RGB");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(3)) == "Palette");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(4)) == "TransparencyMask");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(5)) == "CMYK");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(6)) == "YCbCr");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(8)) == "CIELab");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(9)) == "ICCLab");
+  CHECK(std::string(TiffCraft::photometricInterpretationName(10)) == "ITULab");
+  CHECK(TiffCraft::photometricInterpretationName(7).empty());
+  CHECK(TiffCraft::photometricInterpretationName(99).empty());
+}
+
+TEST_CASE("compressionName") {
+  CHECK(std::string(TiffCraft::compressionName(1)) == "None");
+  CHECK(std::string(TiffCraft::compressionName(5)) == "LZW");
+  CHECK(std::string(TiffCraft::compressionName(32773)) == "PackBits");
+  CHECK(std::string(TiffCraft::compressionName(32946)) == "Deflate (legacy)");
+  CHECK(TiffCraft::compressionName(99).empty());
+}
+
+TEST_CASE("planarConfigurationName") {
+  CHECK(std::string(TiffCraft::planarConfigurationName(1)) == "Chunky");
+  CHECK(std::string(TiffCraft::planarConfigurationName(2)) == "Planar");
+  CHECK(TiffCraft::planarConfigurationName(99).empty());
+}
+
 TEST_CASE("operator<< streams Tag and Type directly") {
   std::ostringstream tagStream;
   tagStream << Tag::ImageWidth;
