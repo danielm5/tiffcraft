@@ -29,6 +29,10 @@
 // Unit tests for <TiffStdOut.hpp> functions.
 //
 
+// doctest forward-declares std::tuple, which MSVC reports as C5285 unless
+// the header is already included.
+#include <tuple>
+
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "doctest.h"
 

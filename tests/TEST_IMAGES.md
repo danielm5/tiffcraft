@@ -18,11 +18,11 @@ The following table lists the test images.
 |---|---|---|---|---|---|---|---|
 | `caspian.tif` | 279x220 | 64 bpp x3 | RGB (3 samples) | Deflate | Separate | No | ❌ Not supported |
 | `cramps-tile.tif` | 800x607 | 8 bpp | Gray (1 sample) | None | Chunky | Yes (Tile 256x256) | ✅ Supported |
-| `cramps.tif` | 800x607 | 8 bpp | Gray (1 sample) | PackBits | Chunky | No | ❌ Not supported |
+| `cramps.tif` | 800x607 | 8 bpp | Gray (1 sample) | PackBits | Chunky | No | ✅ Supported |
 | `dscf0013.tif` | 640x480 | 8 bpp x3 | YCbCr (3 samples) | None | Chunky | No | ✅ Supported |
 | `fax2d.tif` | 1728x1082 | 1 bpp | Gray (1 sample) | CCITT G3 | Chunky | No | ❌ Not supported |
 | `g3test.tif` | 1728x1103 | 1 bpp | Gray (1 sample) | CCITT G3 | Chunky | No | ❌ Not supported |
-| `jello.tif` | 256x192 | 8 bpp | Palette (1 sample) | PackBits | Chunky | No | ❌ Not supported |
+| `jello.tif` | 256x192 | 8 bpp | Palette (1 sample) | PackBits | Chunky | No | ✅ Supported |
 | `jim___ah.tif` | 664x813 | 1 bpp | Gray (1 sample) | None | Chunky | No | ✅ Supported |
 | `jim___cg.tif` | 277x339 | 8 bpp | Gray (1 sample) | None | Chunky | No | ✅ Supported |
 | `jim___dg.tif` | 277x339 | 8 bpp | Gray (1 sample) | None | Chunky | No | ✅ Supported |
@@ -96,7 +96,7 @@ The following table lists the test images.
 
 ## `tests/ycbcr_images`
 
-Images are generated synthetically for testing purposes by
+The images are generated synthetically for testing purposes by
 `tests/ycbcr_images/generate_ycbcr.py`.
 
 ### Test image format table
@@ -111,17 +111,13 @@ The following table lists the test images.
 | `ycbcr-chunky-4x1.tif` | 61x47 | None | Chunky | 4x1 | No | ✅ Supported |
 | `ycbcr-chunky-4x2.tif` | 57x43 | None | Chunky | 4x2 | No | ✅ Supported |
 | `ycbcr-chunky-4x4.tif` | 63x61 | None | Chunky | 4x4 | No | ✅ Supported |
-| `ycbcr-planar-packed-1x1.tif` | 63x47 | None | Separate | 1x1 | No | ✅ Supported |
-| `ycbcr-planar-packed-2x1.tif`¹ | 63x47 | None | Separate | 2x1 | No | ✅ Supported |
-| `ycbcr-planar-packed-2x2.tif`¹ | 61x45 | None | Separate | 2x2 | No | ✅ Supported |
-| `ycbcr-planar-packed-4x1.tif`¹ | 61x47 | None | Separate | 4x1 | No | ✅ Supported |
-| `ycbcr-planar-packed-4x2.tif`¹ | 57x43 | None | Separate | 4x2 | No | ✅ Supported |
-| `ycbcr-planar-packed-4x4.tif`¹ | 63x61 | None | Separate | 4x4 | No | ✅ Supported |
-| `ycbcr-planar-padded-2x1.tif` | 63x47 | None | Separate | 2x1 | No | ✅ Supported |
-| `ycbcr-planar-padded-2x2.tif` | 61x45 | None | Separate | 2x2 | No | ✅ Supported |
-| `ycbcr-planar-padded-4x1.tif` | 61x47 | None | Separate | 4x1 | No | ✅ Supported |
-| `ycbcr-planar-padded-4x2.tif` | 57x43 | None | Separate | 4x2 | No | ✅ Supported |
-| `ycbcr-planar-padded-4x4.tif` | 63x61 | None | Separate | 4x4 | No | ✅ Supported |
+| `ycbcr-planar-1x1.tif` | 63x47 | None | Separate | 1x1 | No | ✅ Supported |
+| `ycbcr-planar-2x1.tif`¹ | 63x47 | None | Separate | 2x1 | No | ✅ Supported |
+| `ycbcr-planar-2x2.tif`¹ | 61x45 | None | Separate | 2x2 | No | ✅ Supported |
+| `ycbcr-planar-4x1.tif`¹ | 61x47 | None | Separate | 4x1 | No | ✅ Supported |
+| `ycbcr-planar-4x2.tif`¹ | 57x43 | None | Separate | 4x2 | No | ✅ Supported |
+| `ycbcr-planar-4x4.tif`¹ | 63x61 | None | Separate | 4x4 | No | ✅ Supported |
+| `ycbcr-planar-4x4-varying.tif`¹ | 31x35 | None | Separate | 4x4 | No | ✅ Supported |
 | `ycbcr-chunky-tiled-1x1.tif` | 63x47 | None | Chunky | 1x1 | Yes (Tile 16x16) | ✅ Supported |
 | `ycbcr-chunky-tiled-2x1.tif` | 63x47 | None | Chunky | 2x1 | Yes (Tile 16x16) | ✅ Supported |
 | `ycbcr-chunky-tiled-2x2.tif` | 61x45 | None | Chunky | 2x2 | Yes (Tile 16x16) | ✅ Supported |
@@ -134,7 +130,40 @@ The following table lists the test images.
 | `ycbcr-planar-tiled-4x1.tif`¹ | 61x47 | None | Separate | 4x1 | Yes (Tile 16x16) | ✅ Supported |
 | `ycbcr-planar-tiled-4x2.tif`¹ | 57x43 | None | Separate | 4x2 | Yes (Tile 16x16) | ✅ Supported |
 | `ycbcr-planar-tiled-4x4.tif`¹ | 63x61 | None | Separate | 4x4 | Yes (Tile 16x16) | ✅ Supported |
+| `ycbcr-planar-tiled-4x4-small.tif`¹ | 9x5 | None | Separate | 4x4 | Yes (Tile 16x16) | ✅ Supported |
+| `ycbcr-planar-tiled-4x4-aligned.tif`¹ | 32x32 | None | Separate | 4x4 | Yes (Tile 16x16) | ✅ Supported |
+| `ycbcr-planar-tiled-4x4-varying.tif`¹ | 31x35 | None | Separate | 4x4 | Yes (Tile 16x16) | ✅ Supported |
 | `ycbcr-color-coeffs-bt709.tif` | 64x48 | None | Chunky | 1x1 | No | ✅ Supported |
 | `ycbcr-color-refbw-limited-range.tif` | 64x48 | None | Chunky | 1x1 | No | ✅ Supported |
 
 ¹ Not supported by libtiff.
+
+## `tests/compression_images`
+
+| Image | Dimensions | Layout | Expected result | TiffCraft support |
+|---|---|---|---|---|
+| `packbits-gray-small-tile.tif` | 16x5 | 8-bit grayscale, PackBits, 16x16 tile | `reference_images/packbits-gray-small-tile.pgm` | ✅ Supported |
+| `packbits-gray-edge-tile.tif` | 73x43 | 8-bit grayscale, PackBits, 16x16 tiles with partial edges | `reference_images/flower-minisblack-08.pgm` | ✅ Supported |
+| `packbits-bilevel-unaligned.tif` | 73x43 | 1-bit grayscale, PackBits, rows not byte-aligned | `reference_images/packbits-bilevel-unaligned.pbm` | ✅ Supported |
+| `packbits-gray-02.tif` | 73x43 | 2-bit grayscale, PackBits, strips | `reference_images/flower-minisblack-02.pgm` | ✅ Supported |
+| `packbits-gray-04.tif` | 73x43 | 4-bit grayscale, PackBits, strips | `reference_images/flower-minisblack-04.pgm` | ✅ Supported |
+| `packbits-gray-16.tif` | 73x43 | 16-bit grayscale, PackBits, strips | `reference_images/flower-minisblack-16.pgm` | ✅ Supported |
+| `packbits-palette-02.tif` | 73x43 | 2-bit palette, PackBits, strips | `reference_images/flower-palette-02.ppm` | ✅ Supported |
+| `packbits-palette-04.tif` | 73x43 | 4-bit palette, PackBits, strips | `reference_images/flower-palette-04.ppm` | ✅ Supported |
+| `packbits-palette-02-tiled.tif` | 73x43 | 2-bit palette, PackBits, 16x16 tiles with partial edges | `reference_images/flower-palette-02.ppm` | ✅ Supported |
+| `packbits-rgb-chunky.tif` | 73x43 | 8-bit RGB, PackBits, chunky strips | `reference_images/flower-rgb-contig-08.ppm` | ✅ Supported |
+| `packbits-rgb-planar.tif` | 73x43 | 8-bit RGB, PackBits, separate-plane strips | `reference_images/flower-rgb-planar-08.ppm` | ✅ Supported |
+| `packbits-rgb-planar-multistrip.tif` | 73x43 | 8-bit RGB, PackBits, separate planes with three strips per plane | `reference_images/flower-rgb-planar-08.ppm` | ✅ Supported |
+| `packbits-rgb-chunky-tiled.tif` | 73x43 | 8-bit RGB, PackBits, chunky 16x16 tiles with partial edges | `reference_images/flower-rgb-contig-08.ppm` | ✅ Supported |
+| `packbits-rgb-planar-tiled.tif` | 73x43 | 8-bit RGB, PackBits, separate-plane 16x16 tiles with partial edges | `reference_images/flower-rgb-planar-08.ppm` | ✅ Supported |
+| `packbits-rgb-chunky-16.tif` | 73x43 | 16-bit RGB, PackBits, chunky strips | `reference_images/flower-rgb-contig-16.ppm` | ✅ Supported |
+| `packbits-ycbcr-chunky-1x1.tif`² | 63x47 | 8-bit YCbCr, PackBits, chunky strips, 1x1 chroma | `reference_images/ycbcr-chunky-1x1.ppm` | ✅ Supported |
+| `packbits-ycbcr-chunky-2x2.tif`² | 61x45 | 8-bit YCbCr, PackBits, chunky strips, 2x2 chroma | `reference_images/ycbcr-chunky-2x2.ppm` | ✅ Supported |
+| `packbits-ycbcr-chunky-tiled-1x1.tif`² | 63x47 | 8-bit YCbCr, PackBits, chunky 16x16 tiles, 1x1 chroma | `reference_images/ycbcr-chunky-tiled-1x1.ppm` | ✅ Supported |
+| `packbits-ycbcr-chunky-tiled-2x2.tif`² | 61x45 | 8-bit YCbCr, PackBits, chunky 16x16 tiles, 2x2 chroma | `reference_images/ycbcr-chunky-tiled-2x2.ppm` | ✅ Supported |
+| `packbits-ycbcr-planar-tiled-1x1.tif`² | 63x47 | 8-bit YCbCr, PackBits, separate-plane 16x16 tiles, 1x1 chroma | `reference_images/ycbcr-planar-tiled-1x1.ppm` | ✅ Supported |
+
+² The YCbCr images use PackBits as a nonstandard TIFF 6.0 extension.
+
+The images can be regenerated with
+[`generate_packbits.py`](compression_images/generate_packbits.py).

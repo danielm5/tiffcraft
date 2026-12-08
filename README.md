@@ -59,16 +59,18 @@ is renamed, update the consumer-facing `#include <tiffcraft/...>` paths in
 your own code accordingly.
 
 - `TiffImage.hpp`: core TIFF reading; self-contained.
-- `TiffExporter.hpp`: flat-buffer pixel decoding; requires `TiffImage.hpp`.
+- `TiffCompression.hpp`: PackBits decompression; requires `TiffImage.hpp`.
+- `TiffExporter.hpp`: flat-buffer pixel decoding; requires `TiffImage.hpp`
+  and `TiffCompression.hpp`.
 - `TiffStdOut.hpp`: metadata output/printing; requires `TiffImage.hpp`.
 - `TiffCraft.hpp`: umbrella header; includes everything.
 
-`TiffImage.hpp` is self-contained; the other headers depend on it by filename
-(e.g. `#include "TiffImage.hpp"`), which resolves relative to the including
-header's own directory, so they can live together in any folder. The
-`tiffcraft/` folder name applies only to consumer-facing include paths (e.g.
-`#include <tiffcraft/TiffExporter.hpp>`), which are in the user's own code and
-must be updated if the folder is renamed.
+`TiffImage.hpp` is self-contained; the other headers depend on the core
+headers by filename (e.g. `#include "TiffImage.hpp"`), which resolves relative
+to the including header's own directory, so they can live together in any
+folder. The `tiffcraft/` folder name applies only to consumer-facing include
+paths (e.g. `#include <tiffcraft/TiffExporter.hpp>`), which are in the user's
+own code and must be updated if the folder is renamed.
 
 # Advanced usage
 
@@ -133,12 +135,15 @@ TiffCraft supports the following features:
     - YCbCr images are converted to RGB on export. All spec-legal subsampling
       factors ([1,1], [2,1], [2,2], [4,1], [4,2] and [4,4]) are supported for
       both chunky (cell-interleaved) and separate-plane images, in stripped
-      and tiled files, with packed or padded planar chroma rows and
-      non-default `YCbCrCoefficients` / `ReferenceBlackWhite` values.
+      and tiled files, with non-default `YCbCrCoefficients` /
+      `ReferenceBlackWhite` values.
       `YCbCrPositioning` is read but not used: co-sited images are decoded
-      with centered chroma placement. Compressed YCbCr images are not
-      supported.
-- Compression is NOT supported yet.
+      with centered chroma placement.
+  - Compression
+    - None (`Compression = 1`) and PackBits (`Compression = 32773`) are
+      supported for bilevel, grayscale, palette-color, RGB, and YCbCr images,
+      in stripped or tiled files, with chunky or separate plane storage.
+    - Other compression schemes are not supported yet.
 - Writing TIFF images is NOT supported yet.
 
 For details on the supported image formats, see

@@ -26,10 +26,13 @@
 //
 // twoTuLinkTestB.cpp
 // ==================
-// Part of the two-TU ODR check: both translation units include
-// <tiffcraft/TiffStdOut.hpp> and use the operator<< overloads; the link must
-// succeed.
+// Part of the two-TU ODR check: both translation units include all public
+// headers and use the operator<< overloads; the link must succeed.
 
+#include <tiffcraft/TiffCompression.hpp>
+#include <tiffcraft/TiffCraft.hpp>
+#include <tiffcraft/TiffExporter.hpp>
+#include <tiffcraft/TiffImage.hpp>
 #include <tiffcraft/TiffStdOut.hpp>
 
 #include <sstream>

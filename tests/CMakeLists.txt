@@ -29,6 +29,7 @@ Include(FetchContent)
 endif(BUILD_MAKE_REFERENCE_IMG)
 
 enable_testing()
+tiffcraft_enable_warnings()
 
 add_executable(tiffImageTest tiffImageTest.cpp)
 target_link_libraries(tiffImageTest PRIVATE TiffCraft)
@@ -37,6 +38,10 @@ add_test(NAME tiffImageTest COMMAND tiffImageTest)
 add_executable(tiffExporterTest tiffExporterTest.cpp netpbm.hpp)
 target_link_libraries(tiffExporterTest PRIVATE TiffCraft)
 add_test(NAME tiffExporterTest COMMAND tiffExporterTest)
+
+add_executable(tiffCompressionTest tiffCompressionTest.cpp)
+target_link_libraries(tiffCompressionTest PRIVATE TiffCraft)
+add_test(NAME tiffCompressionTest COMMAND tiffCompressionTest)
 
 add_executable(twoTuLinkTest twoTuLinkTestA.cpp twoTuLinkTestB.cpp)
 target_link_libraries(twoTuLinkTest PRIVATE TiffCraft)

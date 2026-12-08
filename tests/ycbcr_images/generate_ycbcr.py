@@ -4,27 +4,24 @@
 All ground-truth pixel values come from libtiff: ``tiff2rgba -n -c none``
 followed by ``tifftopnm``. No Python/Pillow/ImageMagick/TiffCraft code
 converts YCbCr samples to RGB. Where libtiff's RGBA converter cannot decode a
-fixture directly (planar + subsampled YCbCr), a planar 1x1 equivalent TIFF is
+test image directly (planar + subsampled YCbCr), a planar 1x1 equivalent TIFF is
 built from the SAME Y/Cb/Cr codes and that equivalent is decoded with the same
-libtiff chain. The 16 equivalent TIFFs are committed in ``tests/reference_images/``.
+libtiff chain. The 15 equivalent TIFFs are committed in ``tests/reference_images/``.
 
-The 29 conversion fixtures use the TIFF 6.0 Section 21 (TN2) conventions: odd
-declared ImageWidth/ImageLength, stored luma padded up to multiples of the
+The 28 conversion test images use the TIFF 6.0 Section 21 (TN2) conventions:
+stored luma padded up to multiples of the
 subsampling factors, RowsPerStrip = 16 (stripped) or 16x16 tiles (tiled),
 YCbCrPositioning = 1, BT.601 coefficients, default ReferenceBlackWhite, and
-planar chroma rows stored either packed (ceil(w/hs) samples) or padded to the
-declared image width. The two color-reference fixtures
+planar chroma rows containing ceil(w/hs) samples. The two color-reference test images
 (``ycbcr-color-coeffs-bt709`` and ``ycbcr-color-refbw-limited-range``) are
-generated as well: 64x48 chunky 1x1 images (even dimensions, exempt from the
-odd-dimension convention) that declare their own non-default tags — BT.709
-coefficients and limited-range ReferenceBlackWhite respectively. All 31
-fixtures, including the color references, are encoded honestly with the same
-cell-interleaved encoder using the tag values they declare; no tag is patched
-after encoding.
+generated as well: 64x48 chunky 1x1 images that declare their own non-default tags — BT.709
+coefficients and limited-range ReferenceBlackWhite respectively. Three planar
+images use explicit Y/Cb/Cr codes; the other images are encoded from RGB
+using the tag values they declare. No tag is patched after encoding.
 
-Each of the 31 generated fixtures has a libtiff-rendered PPM: 15 are decoded
-directly from the fixture itself (13 conversion + 2 color-reference), and 16
-conversion fixtures are decoded from planar 1x1 equivalents built from the same
+Each of the 30 generated test images has a libtiff-rendered PPM: 15 are decoded
+directly from the test image itself (13 conversion + 2 color-reference), and 15
+conversion test images are decoded from planar 1x1 equivalents built from the same
 Y/Cb/Cr codes.
 
 The dscf0013 references are produced by ``tests/ycbcr_images/dscf0013_ppm.c``,
@@ -42,7 +39,6 @@ import math
 import re
 import struct
 import subprocess
-import zlib
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -61,7 +57,7 @@ COEFFS = (Fraction(299, 1000), Fraction(587, 1000), Fraction(114, 1000))
 REFBW = (Fraction(0, 1), Fraction(255, 1), Fraction(128, 1),
          Fraction(255, 1), Fraction(128, 1), Fraction(255, 1))
 
-# Exact non-default tag values for the two generated color-reference fixtures.
+# Exact non-default tag values for the two generated color-reference test images.
 # BT.709 luma coefficients: 2126 + 7152 + 722 = 10000, so the sum is exactly 1.
 BT709_COEFFS = (Fraction(2126, 10000), Fraction(7152, 10000),
                 Fraction(722, 10000))
@@ -88,18 +84,19 @@ _TIFF_SHORT, _TIFF_LONG, _TIFF_RATIONAL = 3, 4, 5
 
 
 @dataclass(frozen=True)
-class Fixture:
-    """One rebuilt fixture: name, subsampling and storage organization."""
+class TestImage:
+    """One rebuilt test image: name, subsampling, storage and pattern seed."""
 
     name: str
     factor: tuple
     organization: str            # "chunky" or "planar"
+    seed: int | None
     tiled: bool = False
-    chroma_stride: str = "padded"  # planar stripped: "packed" or "padded"
-    size: tuple | None = None       # explicit geometry (color refs: 64x48)
+    size: tuple | None = None       # explicit geometry
     coeffs: tuple | None = None     # explicit YCbCrCoefficients (tag 529)
     refbw: tuple | None = None      # explicit ReferenceBlackWhite (tag 532)
-    color_reference: bool = False   # even dimensions / non-default tags allowed
+    color_reference: bool = False   # non-default tags
+    source_cells: bytes | None = None
 
     @property
     def hs(self):
@@ -154,10 +151,6 @@ class Fixture:
         return self.hs * self.vs + 2
 
     @property
-    def chroma_row_stride(self):
-        return self.chroma_w if self.chroma_stride == "packed" else self.w
-
-    @property
     def tiff(self):
         return IMAGE_DIR / f"{self.name}.tif"
 
@@ -175,31 +168,57 @@ def _factor_name(factor):
 
 
 def _build_manifest():
-    """The exact 31-fixture manifest (29 conversion + 2 color), in order."""
-    fixtures = []
-    for factor in LEGAL_FACTORS:
+    """The exact 30-image manifest (28 conversion + 2 color), in order."""
+    images = []
+    # Seeds preserve the existing image patterns independently of file names.
+    seeds = (
+        (0x537cbb83, 0x92b6ca73, 0x612df92e, 0xbec7e7ab),
+        (0x513a05da, 0x90f0742a, 0x636b4777, 0xbc8159f2),
+        (0xc8335460, 0x09f92590, 0xfa6216cd, 0x25880848),
+        (0x55b77968, 0x947d0898, 0x67e63bc5, 0xb80c2540),
+        (0xccbe28d2, 0x0d745922, 0xfeef6a7f, 0x210574fa),
+        (0x25dd8de7, 0xe417fc17, 0x178ccf4a, 0xc866d1cf),
+    )
+    for factor, (chunky, chunky_tiled, planar_tiled, planar) in zip(
+            LEGAL_FACTORS, seeds, strict=True):
         tag = _factor_name(factor)
-        fixtures.append(Fixture(f"ycbcr-chunky-{tag}", factor, "chunky"))
-        fixtures.append(Fixture(f"ycbcr-chunky-tiled-{tag}", factor,
-                                "chunky", tiled=True))
-        fixtures.append(Fixture(f"ycbcr-planar-tiled-{tag}", factor,
-                                "planar", tiled=True, chroma_stride="packed"))
-        strides = ("packed", "padded") if factor != (1, 1) else ("packed",)
-        for stride in strides:
-            fixtures.append(Fixture(f"ycbcr-planar-{stride}-{tag}",
-                                    factor, "planar", chroma_stride=stride))
-    fixtures.append(Fixture(
-        "ycbcr-color-coeffs-bt709", (1, 1), "chunky",
+        images.append(TestImage(f"ycbcr-chunky-{tag}", factor, "chunky", chunky))
+        images.append(TestImage(f"ycbcr-chunky-tiled-{tag}", factor,
+                                "chunky", chunky_tiled, tiled=True))
+        images.append(TestImage(f"ycbcr-planar-tiled-{tag}", factor,
+                                "planar", planar_tiled, tiled=True))
+        images.append(TestImage(f"ycbcr-planar-{tag}", factor, "planar", planar))
+    images.append(TestImage(
+        "ycbcr-planar-tiled-4x4-small", (4, 4), "planar", None, tiled=True,
+        size=(9, 5, 12, 8, 3, 2),
+        source_cells=b"".join(
+            bytes([120] * 16 + [20 + 35 * x + 45 * y, 128])
+            for y in range(2) for x in range(3))))
+    images.append(TestImage(
+        "ycbcr-planar-tiled-4x4-aligned", (4, 4), "planar", 0x6d5f2701,
+        tiled=True, size=(32, 32, 32, 32, 8, 8)))
+    varying_cells = b"".join(
+        bytes([110 + 2 * x + 3 * y] * 16
+              + [36 + 13 * x + 11 * y, 96 + 5 * x + 4 * y])
+        for y in range(9) for x in range(8))
+    images.append(TestImage(
+        "ycbcr-planar-tiled-4x4-varying", (4, 4), "planar", None, tiled=True,
+        size=(31, 35, 32, 36, 8, 9), source_cells=varying_cells))
+    images.append(TestImage(
+        "ycbcr-planar-4x4-varying", (4, 4), "planar", None,
+        size=(31, 35, 32, 36, 8, 9), source_cells=varying_cells))
+    images.append(TestImage(
+        "ycbcr-color-coeffs-bt709", (1, 1), "chunky", 0xdb52a8c2,
         size=(64, 48, 64, 48, 64, 48), coeffs=BT709_COEFFS,
         color_reference=True))
-    fixtures.append(Fixture(
-        "ycbcr-color-refbw-limited-range", (1, 1), "chunky",
+    images.append(TestImage(
+        "ycbcr-color-refbw-limited-range", (1, 1), "chunky", 0xb3d61455,
         size=(64, 48, 64, 48, 64, 48), refbw=LIMITED_REFBW,
         color_reference=True))
-    return tuple(fixtures)
+    return tuple(images)
 
 
-FIXTURES = _build_manifest()
+TEST_IMAGES = _build_manifest()
 DSCF_PPMS = ("dscf0013.ppm", "dscf0013-ifd1.ppm")
 
 
@@ -354,8 +373,8 @@ def write_tiff(path, specs, blobs, offset_tag):
 def base_tags(w, h, hs, vs, planar, blobs, tiled, coeffs=COEFFS, refbw=REFBW):
     """Common YCbCr tag set; all required YCbCr tags are written inline.
 
-    ``coeffs`` and ``refbw`` are the fixture's own tag values: the conversion
-    fixtures use the module defaults, while the color references declare their
+    ``coeffs`` and ``refbw`` are the test image's own tag values: the conversion
+    test images use the module defaults, while the color references declare their
     non-default BT.709 coefficients / limited-range reference levels.
     """
     specs = {
@@ -401,12 +420,8 @@ def cells_to_luma_plane(cells, cw, ch, hs, vs):
     return bytes(plane)
 
 
-def cells_to_chroma_planes(cells, cw, ch, hs, vs, stride):
-    """De-interleave chroma cells into two planes of ``ch`` rows.
-
-    Each row has ``stride`` bytes: ``cw`` real samples followed, when
-    ``stride > cw``, by edge-replicated padding up to the declared width.
-    """
+def cells_to_chroma_planes(cells, cw, ch, hs, vs):
+    """De-interleave chroma cells into two planes of ``ch`` rows."""
     cb, cr = bytearray(), bytearray()
     cell_size = hs * vs + 2
     for cy in range(ch):
@@ -415,9 +430,6 @@ def cells_to_chroma_planes(cells, cw, ch, hs, vs, stride):
             base = (cy * cw + cx) * cell_size
             cb_row.append(cells[base + hs * vs])
             cr_row.append(cells[base + hs * vs + 1])
-        if stride > cw:
-            cb_row += bytes([cb_row[-1]]) * (stride - cw)
-            cr_row += bytes([cr_row[-1]]) * (stride - cw)
         cb += cb_row
         cr += cr_row
     return bytes(cb), bytes(cr)
@@ -450,14 +462,13 @@ def chunky_strip_blobs(f, cells):
 
 
 def planar_strip_blobs(f, cells):
-    """Three-plane strips: Y at stored width, chroma at the requested stride."""
+    """Three-plane strips: Y at stored width, chroma at subsampled width."""
     y_ranges, c_ranges, _ = _strip_ranges(f)
     y = cells_to_luma_plane(cells, f.chroma_w, f.chroma_h, f.hs, f.vs)
-    cb, cr = cells_to_chroma_planes(cells, f.chroma_w, f.chroma_h, f.hs, f.vs,
-                                   f.chroma_row_stride)
+    cb, cr = cells_to_chroma_planes(cells, f.chroma_w, f.chroma_h, f.hs, f.vs)
     blobs = [y[a * f.stored_w:b * f.stored_w] for a, b in y_ranges]
     for plane in (cb, cr):
-        blobs += [plane[a * f.chroma_row_stride:b * f.chroma_row_stride]
+        blobs += [plane[a * f.chroma_w:b * f.chroma_w]
                   for a, b in c_ranges]
     return blobs
 
@@ -487,8 +498,7 @@ def chunky_tile_blobs(f, cells):
 def planar_tile_blobs(f, cells):
     """Planar 16x16 luma tiles and (16/hs)x(16/vs) chroma tiles."""
     y = cells_to_luma_plane(cells, f.chroma_w, f.chroma_h, f.hs, f.vs)
-    cb, cr = cells_to_chroma_planes(cells, f.chroma_w, f.chroma_h, f.hs, f.vs,
-                                   f.chroma_w)
+    cb, cr = cells_to_chroma_planes(cells, f.chroma_w, f.chroma_h, f.hs, f.vs)
     nx, ny = _tile_grid(f.stored_w, f.stored_h)
     y_tiles = []
     for ty in range(ny):
@@ -515,8 +525,8 @@ def planar_tile_blobs(f, cells):
     return y_tiles + c_tiles
 
 
-def write_fixture(f, cells):
-    """Write one rebuilt fixture TIFF into tests/ycbcr_images/."""
+def write_test_image(f, cells):
+    """Write one rebuilt test image TIFF into tests/ycbcr_images/."""
     if f.tiled:
         blobs = (chunky_tile_blobs(f, cells) if f.organization == "chunky"
                  else planar_tile_blobs(f, cells))
@@ -530,11 +540,11 @@ def write_fixture(f, cells):
 
 
 def equivalent_planes(f, cells):
-    """Full-resolution Y/Cb/Cr planes from the fixture's own Y/Cb/Cr codes.
+    """Full-resolution Y/Cb/Cr planes from the test image's own Y/Cb/Cr codes.
 
     Chroma is replicated by nearest cell (edge-replicated at the stored
     boundary), exactly as libtiff's own subsampled decode does. The planes
-    have the source's declared (odd, unpadded) dimensions.
+    have the source's declared (unpadded) dimensions.
     """
     y = bytearray(f.w * f.h)
     cb = bytearray(f.w * f.h)
@@ -637,12 +647,12 @@ def check_tiffinfo_clean(path):
         raise ValueError(f"{Path(path).name}: tiffinfo reported: {proc.stderr.strip()}")
 
 
-def validate_fixture(f):
-    """Structurally validate one rebuilt fixture against its manifest entry.
+def validate_test_image(f):
+    """Structurally validate one rebuilt test image against its manifest entry.
 
-    Checks tag types/counts/values, the TN2 odd declared and padded stored
-    geometry (except the even 64x48 color references), both planar chroma
-    strides, strip/tile array lengths and byte counts, each fixture's own
+    Checks tag types/counts/values, declared and padded stored geometry,
+    planar chroma widths,
+    strip/tile array lengths and byte counts, each test image's own
     coefficients/reference levels, and tiffinfo cleanliness.
     """
     path = f.tiff
@@ -682,8 +692,6 @@ def validate_fixture(f):
     if f.color_reference:
         if (f.w, f.h) != (64, 48):
             raise ValueError(f"{f.name}: color reference must be 64x48")
-    elif f.w % 2 == 0 or f.h % 2 == 0:
-        raise ValueError(f"{f.name}: declared dimensions must be odd")
     if one(262, _TIFF_SHORT) != 6:
         raise ValueError(f"{f.name}: PhotometricInterpretation is not 6")
     if need(258, _TIFF_SHORT) != [8, 8, 8]:
@@ -741,9 +749,8 @@ def validate_fixture(f):
             expected_counts = [(b - a) * per_crow for a, b in c_ranges]
             expected_len = f.nstrips
         else:
-            stride = f.chroma_row_stride
             y_counts = [(b - a) * f.stored_w for a, b in y_ranges]
-            c_counts = [(b - a) * stride for a, b in c_ranges]
+            c_counts = [(b - a) * f.chroma_w for a, b in c_ranges]
             expected_counts = y_counts + c_counts + c_counts
             expected_len = 3 * f.nstrips
     if len(offsets) != len(counts) or len(offsets) != expected_len:
@@ -783,7 +790,7 @@ def make_dscf0013_ground_truth():
     """
     source = (IMAGE_DIR.parent / "libtiff-pics" / "dscf0013.tif").resolve()
     if not source.is_file():
-        raise RuntimeError(f"missing libtiff-pics fixture: {source}")
+        raise RuntimeError(f"missing libtiff-pics test image: {source}")
     helper_source = IMAGE_DIR / "dscf0013_ppm.c"
     if not helper_source.is_file():
         raise RuntimeError(f"missing C helper: {helper_source}")
@@ -815,11 +822,11 @@ def make_dscf0013_ground_truth():
         (REFERENCE_DIR / f"{name}.ppm").write_bytes(data)
 
 
-def remove_stale_fixtures():
-    """Delete stale YCbCr TIFFs/PPMs/equivalents; the manifest is exhaustive."""
-    expected_tifs = {f"{f.name}.tif" for f in FIXTURES}
-    expected_ppms = {f.ppm.name for f in FIXTURES} | set(DSCF_PPMS)
-    expected_equivs = {f.equivalent.name for f in FIXTURES
+def remove_stale_test_images():
+    """Delete YCbCr files not included in the manifest."""
+    expected_tifs = {f"{f.name}.tif" for f in TEST_IMAGES}
+    expected_ppms = {f.ppm.name for f in TEST_IMAGES} | set(DSCF_PPMS)
+    expected_equivs = {f.equivalent.name for f in TEST_IMAGES
                        if not (f.organization == "chunky"
                                or (not f.tiled and f.factor == (1, 1)))}
     for path in IMAGE_DIR.glob("ycbcr-*.tif"):
@@ -838,62 +845,70 @@ def main():
     IMAGE_DIR.mkdir(parents=True, exist_ok=True)
     REFERENCE_DIR.mkdir(parents=True, exist_ok=True)
 
-    fixtures = {f.name: f for f in FIXTURES}
-    if len(fixtures) != 31:
-        raise AssertionError(f"expected 31 fixtures, manifest has {len(fixtures)}")
-    direct_names = {f.name for f in FIXTURES
+    images = {f.name: f for f in TEST_IMAGES}
+    if len(images) != 30:
+        raise AssertionError(f"expected 30 test images, manifest has {len(images)}")
+    direct_names = {f.name for f in TEST_IMAGES
                     if f.organization == "chunky"
                     or (not f.tiled and f.factor == (1, 1))}
     if len(direct_names) != 15:
-        raise AssertionError(f"expected 15 direct fixtures, got {len(direct_names)}")
-    remove_stale_fixtures()
+        raise AssertionError(f"expected 15 direct test images, got {len(direct_names)}")
+    remove_stale_test_images()
 
-    for f in FIXTURES:
-        seed = zlib.crc32(f.name.encode()) & 0xFFFFFFFF
-        pixels = source_pixels(f.w, f.h, seed)
-        cells, cw, ch = encode_ycbcr_codes(pixels, f.w, f.h, f.hs, f.vs,
-                                          f.coeffs_values, f.refbw_values)
+    for f in TEST_IMAGES:
+        if f.source_cells is None:
+            if f.seed is None:
+                raise ValueError(f"{f.name}: missing source pattern seed")
+            pixels = source_pixels(f.w, f.h, f.seed)
+            cells, cw, ch = encode_ycbcr_codes(pixels, f.w, f.h, f.hs, f.vs,
+                                              f.coeffs_values, f.refbw_values)
+        else:
+            if f.seed is not None:
+                raise ValueError(f"{f.name}: explicit cells cannot have a seed")
+            cells = f.source_cells
+            cw = (f.w + f.hs - 1) // f.hs
+            ch = (f.h + f.vs - 1) // f.vs
         if (cw, ch) != (f.chroma_w, f.chroma_h):
             raise AssertionError(f"{f.name}: chroma geometry mismatch")
         if len(cells) != f.chroma_w * f.chroma_h * f.cell_size:
             raise AssertionError(f"{f.name}: cell byte count mismatch")
-        write_fixture(f, cells)
+        write_test_image(f, cells)
 
         if f.name in direct_names:
             make_ground_truth(f.name, f.tiff)
         else:
             # libtiff's RGBA converter rejects planar + subsampled YCbCr.
             # The equivalent stores the SAME Y/Cb/Cr codes at 1x1, with the
-            # source's odd declared dimensions and no stored-luma padding.
+            # source's declared dimensions and no stored-luma padding.
             write_equivalent(f, cells)
             make_ground_truth(f.name, f.equivalent)
 
-    for f in FIXTURES:
-        validate_fixture(f)
-    print(f"Validated {len(FIXTURES)} fixtures.")
+    for f in TEST_IMAGES:
+        validate_test_image(f)
+    print(f"Validated {len(TEST_IMAGES)} test images.")
 
-    equivalents = [f.equivalent for f in FIXTURES
+    equivalents = [f.equivalent for f in TEST_IMAGES
                    if not (f.organization == "chunky"
                            or (not f.tiled and f.factor == (1, 1)))]
-    if len(equivalents) != 16:
-        raise AssertionError(f"expected 16 equivalents, got {len(equivalents)}")
+    if len(equivalents) != 15:
+        raise AssertionError(f"expected 15 equivalents, got {len(equivalents)}")
     for path in equivalents:
         if not path.is_file():
             raise ValueError(f"missing equivalent source: {path}")
         check_tiffinfo_clean(path)
-    print("tiffinfo clean for 16 equivalent sources.")
+    print("tiffinfo clean for 15 equivalent sources.")
 
     make_dscf0013_ground_truth()
 
     actual_tifs = set(p.name for p in IMAGE_DIR.glob("ycbcr-*.tif"))
-    if actual_tifs != {f.tiff.name for f in FIXTURES}:
+    if actual_tifs != {f.tiff.name for f in TEST_IMAGES}:
         raise AssertionError("unexpected files in tests/ycbcr_images/")
     actual_ppms = set(p.name for p in REFERENCE_DIR.glob("ycbcr-*.ppm"))
-    if actual_ppms != {f.ppm.name for f in FIXTURES}:
+    if actual_ppms != {f.ppm.name for f in TEST_IMAGES}:
         raise AssertionError("unexpected YCbCr PPMs in tests/reference_images/")
-    print(f"Generated {len(FIXTURES)} fixtures, {len(FIXTURES)} PPMs "
+    print(f"Generated {len(TEST_IMAGES)} test images, {len(TEST_IMAGES)} PPMs "
           f"and {len(equivalents)} equivalent sources.")
-    print("Fixture breakdown: 29 conversion + 2 color-reference; "
+    print("Test image breakdown: 28 conversion + 2 color-reference; "
           f"{len(direct_names)} direct and {len(equivalents)} equivalent-source "
           "PPMs.")
 
