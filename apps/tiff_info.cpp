@@ -40,6 +40,7 @@
 #include <exception>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -72,6 +73,21 @@ namespace {
       return "n/a";
     }
     return std::to_string(value);
+  }
+
+  // Format the first integer value followed by a human-readable name, if known.
+  std::string firstValueWithName(const TiffImage::IFD& ifd, Tag tag,
+                                 std::string_view (*name)(std::uint16_t)) {
+    std::uint32_t value = 0;
+    if (!firstValue(ifd, tag, value)) {
+      return "n/a";
+    }
+    const std::string_view description = name(static_cast<std::uint16_t>(value));
+    const std::string number = std::to_string(value);
+    if (description.empty()) {
+      return number;
+    }
+    return number + " (" + std::string(description) + ")";
   }
 
   // Some tags (e.g. BitsPerSample) hold one value per sample.
@@ -178,10 +194,14 @@ int main(int argc, char* argv[]) {
         std::cout << "  Samples per pixel: " << firstValueString(ifd, Tag::SamplesPerPixel) << "\n";
         std::cout << "  Bits per sample: " << allValuesString(ifd, Tag::BitsPerSample) << "\n";
         std::cout << "  Photometric interpretation: "
-                  << firstValueString(ifd, Tag::PhotometricInterpretation) << "\n";
-        std::cout << "  Compression: " << firstValueString(ifd, Tag::Compression) << "\n";
+                  << firstValueWithName(ifd, Tag::PhotometricInterpretation,
+                                        &TiffCraft::photometricInterpretationName) << "\n";
+        std::cout << "  Compression: "
+                  << firstValueWithName(ifd, Tag::Compression,
+                                        &TiffCraft::compressionName) << "\n";
         std::cout << "  Planar configuration: "
-                  << firstValueString(ifd, Tag::PlanarConfiguration) << "\n";
+                  << firstValueWithName(ifd, Tag::PlanarConfiguration,
+                                        &TiffCraft::planarConfigurationName) << "\n";
         std::cout << "  Strip/tile info: " << layoutString(ifd) << "\n";
         std::cout << "  Total image data bytes: " << totalBytesString(ifd) << "\n";
       }

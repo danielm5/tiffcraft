@@ -44,6 +44,10 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   `tests/compression_images/`, including tiled 2-bit palette, 16-bit RGB, and
   tiled YCbCr (chunky with 1x1 and 2x2 chroma, planar with 1x1 chroma), with
   direct packet-level unit tests.
+- Human-readable descriptions for photometric interpretation, compression, and
+  planar configuration values in `tiff_info`, backed by the new
+  `photometricInterpretationName`, `compressionName`, and
+  `planarConfigurationName` helpers in `TiffStdOut`.
 
 ### Changed
 
