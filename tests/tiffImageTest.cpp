@@ -32,9 +32,7 @@
 #include <tiffcraft/TiffCraft.hpp>
 #include <tiffcraft/TiffStdOut.hpp>
 
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#define DOCTEST_CONFIG_DOUBLE_STRINGIFY
-#include "doctest.h"
+#include <doctest/doctest.h>
 
 #include <iostream>
 #include <filesystem>
@@ -194,8 +192,8 @@ TEST_CASE("TiffImage Header class") {
       {
         if ((std::endian::native == std::endian::little && bo == 0x4D4D) // "MM" big-endian
           || (std::endian::native == std::endian::big && bo == 0x4949)) { // "II" little-endian
-          magicNumber = std::byteswap(magicNumber);
-          firstIFDOffset = std::byteswap(firstIFDOffset);
+          magicNumber = TiffCraft::compat::byteswap(magicNumber);
+          firstIFDOffset = TiffCraft::compat::byteswap(firstIFDOffset);
         }
       }
 

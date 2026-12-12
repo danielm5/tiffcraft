@@ -48,11 +48,31 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   planar configuration values in `tiff_info`, backed by the new
   `photometricInterpretationName`, `compressionName`, and
   `planarConfigurationName` helpers in `TiffStdOut`.
+- Sanitizer options in `cmake/Sanitizers.cmake`: `TIFFCRAFT_USE_ASAN`,
+  `TIFFCRAFT_USE_UBSAN`, `TIFFCRAFT_USE_TSAN`, and `TIFFCRAFT_USE_MSAN`, all
+  off by default. ASan is no longer enabled automatically for
+  `CMAKE_BUILD_TYPE=Debug`; the `debug` presets set ASan (and UBSan on GCC and
+  Clang). MSVC supports ASan only, and MSan requires Clang on Linux.
+- Platform-agnostic Clang presets: `clang-relwithdebinfo` (Makefiles) and
+  `clang-ninja-relwithdebinfo` (Ninja), which build `RelWithDebInfo` with ASan
+  and UBSan on Linux, macOS, and Windows.
+- A `TIFFCRAFT_USE_CLANG_TIDY` CMake option that runs `clang-tidy` on every
+  translation unit with the static analyzer checks (`-*,clang-analyzer-*`) and
+  treats its warnings as errors. The GCC and Clang `debug` and
+  `relwithdebinfo` presets enable it.
 
 ### Changed
 
 - Tests, apps, and examples build with `-Wall -Werror` on GCC/Clang and
   `/W4 /WX` on MSVC, without adding warning flags to consumers.
+- Build scripts accept a configuration (`debug`, `release`, `relwithdebinfo`)
+  or an exact preset name and always use `build/<config>` as the build
+  directory. The new `build_env.sh` sets up the GCC, Clang, or Visual Studio
+  (MSVC) environment, including Ninja when it is available.
+- CMake minimum version raised to 3.24.
+- `Unpacker::unpackRectangle()` now throws `std::logic_error` when called for
+  uncompressed data instead of returning the input; use the new
+  `Unpacker::isPacked()` to check whether a rectangle needs unpacking.
 - CMake project version bumped to `0.2.0` to match the header version constants.
 - `TiffExporter::Image` dimensions, strides, channel count, and bit depth are
   now `size_t` instead of `int`, avoiding overflow for large images.
@@ -94,7 +114,11 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   with dimensions that are not multiples of the subsampling factors, now decode
   correctly. The exported `width` and `height` are the declared dimensions; the
   backing buffer may still contain tile or chroma padding.
-- `takeImage()` moves the image buffer out of the exporter instead of copying it.
+- `takeImage()` moves the image buffer out of the exporter instead of copying it,
+  and now leaves the exporter with a defined empty image instead of a
+  moved-from one.
+- IFD parsing no longer calls `Tag` accessors on a moved-from `Entry` while
+  validating tag order.
 - `TiffExporterAny` resets its multi-IFD state per IFD, so later IFDs are no
   longer silently skipped.
 - Example `tiff_image` reads `ImageWidth`/`ImageLength` type-agnostically, so

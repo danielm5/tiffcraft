@@ -74,9 +74,15 @@
 
 #if __cpp_lib_byteswap >= 201806L
 # include <bit> // C++23 byteswap
+namespace TiffCraft::compat {
+  template <typename T>
+  T byteswap(T value) {
+    return std::byteswap(value);
+  }
+}
 #else
 # include <algorithm>
-namespace std {
+namespace TiffCraft::compat {
   template <typename T>
   T byteswap(T value) {
     static_assert(std::is_trivially_copyable_v<T>, "Type must be trivially copyable");
@@ -276,28 +282,29 @@ namespace TiffCraft {
   // Utility functions for byte order conversion
   template <typename T>
   inline T swap(T val) {
+    using namespace compat;
     if constexpr (std::is_same_v<T, Rational> || std::is_same_v<T, SRational>) {
-      return { std::byteswap(val.numerator), std::byteswap(val.denominator) };
+      return { byteswap(val.numerator), byteswap(val.denominator) };
     } else if constexpr (std::is_same_v<T, float>) {
       uint32_t u32;
       std::memcpy(&u32, &val, sizeof(u32));
-      u32 = std::byteswap(u32);
+      u32 = byteswap(u32);
       std::memcpy(&val, &u32, sizeof(val));
       return val;
     } else if constexpr (std::is_same_v<T, double>) {
       uint64_t u64;
       std::memcpy(&u64, &val, sizeof(u64));
-      u64 = std::byteswap(u64);
+      u64 = byteswap(u64);
       std::memcpy(&val, &u64, sizeof(val));
       return val;
     } else if constexpr (std::is_same_v<T, Tag>) {
       const auto value = static_cast<std::underlying_type_t<Tag>>(val);
-      return static_cast<Tag>(std::byteswap(value));
+      return static_cast<Tag>(byteswap(value));
     } else if constexpr (std::is_same_v<T, Type>) {
       const auto value = static_cast<std::underlying_type_t<Type>>(val);
-      return static_cast<Type>(std::byteswap(value));
+      return static_cast<Type>(byteswap(value));
     } else if constexpr (sizeof(T) > 1) {
-      return std::byteswap(val);
+      return byteswap(val);
     }
     else {
       return val; // No swap needed single byte
@@ -351,13 +358,19 @@ namespace TiffCraft {
         stream.seekg(p);
       }
       ~SeekGuard() {
-        stream.seekg(oldPos);
+        try {
+          stream.seekg(oldPos);
+        } catch (...) {
+          // If seeking back fails, we can't do much about it, but we don't want
+          // to throw an exception from the destructor. Log the error if needed.
+          return;
+        }
       }
     } seekGuard(stream, pos);
     if (!stream) {
       throw std::runtime_error("Failed to seek to position in stream");
     }
-    stream.read(reinterpret_cast<char*>(buffer), size);
+    stream.read(reinterpret_cast<char*>(buffer), static_cast<std::streamsize>(size));
     if (!stream || static_cast<std::size_t>(stream.gcount()) != size) {
       throw std::runtime_error("Failed to read the requested number of bytes from the stream");
     }
@@ -401,13 +414,19 @@ namespace TiffCraft {
         }
       }
       ~SeekGuard() {
-        stream.seekp(oldPos);
+        try {
+          stream.seekp(oldPos);
+        } catch (...) {
+          // If seeking back fails, we can't do much about it, but we don't want
+          // to throw an exception from the destructor. Log the error if needed.
+          return;
+        }
       }
     } seekGuard(stream, pos);
     if (!stream || stream.tellp() != pos) {
       throw std::runtime_error("Failed to seek to position in stream");
     }
-    stream.write(reinterpret_cast<const char*>(buffer), size);
+    stream.write(reinterpret_cast<const char*>(buffer), static_cast<std::streamsize>(size));
     return stream;
   }
 
@@ -667,11 +686,12 @@ namespace TiffCraft {
         Tag lastTag = Tag::Null;
         for (uint16_t i = 0; i < entryCount; ++i) {
           Entry entry = Entry::read(stream, mustSwap);
-          ifd.entries_[entry.tag()] = std::move(entry);
-          if (entry.tag() <= lastTag) {
+          const Tag tag = entry.tag();
+          ifd.entries_[tag] = std::move(entry);
+          if (tag <= lastTag) {
             throw std::runtime_error("Entries must be sorted by tag in ascending order");
           }
-          lastTag = entry.tag();
+          lastTag = tag;
         }
 
         return ifd;

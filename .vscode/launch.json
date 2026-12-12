@@ -49,6 +49,18 @@
             ]
         },
         {
+            "name": "(lldb-dap) Launch",
+            "type": "lldb-dap",
+            "request": "launch",
+            "program": "${command:cmake.launchTargetPath}",
+            "args": [],
+            "cwd": "${command:cmake.launchTargetDirectory}",
+            "env": {
+                //"LSAN_OPTIONS": "verbosity=1:log_threads=1"
+            },
+            "console": "integratedTerminal"
+        },
+        {
             "name": "(Windows) CTest [win]",
             "type": "cppvsdbg",
             "request": "launch",

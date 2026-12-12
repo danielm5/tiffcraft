@@ -32,15 +32,15 @@ enable_testing()
 tiffcraft_enable_warnings()
 
 add_executable(tiffImageTest tiffImageTest.cpp)
-target_link_libraries(tiffImageTest PRIVATE TiffCraft)
+target_link_libraries(tiffImageTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffImageTest COMMAND tiffImageTest)
 
 add_executable(tiffExporterTest tiffExporterTest.cpp netpbm.hpp)
-target_link_libraries(tiffExporterTest PRIVATE TiffCraft)
+target_link_libraries(tiffExporterTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffExporterTest COMMAND tiffExporterTest)
 
 add_executable(tiffCompressionTest tiffCompressionTest.cpp)
-target_link_libraries(tiffCompressionTest PRIVATE TiffCraft)
+target_link_libraries(tiffCompressionTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffCompressionTest COMMAND tiffCompressionTest)
 
 add_executable(twoTuLinkTest twoTuLinkTestA.cpp twoTuLinkTestB.cpp)
@@ -52,10 +52,10 @@ target_link_libraries(readmeUsageTest PRIVATE TiffCraft)
 add_test(NAME readmeUsageTest COMMAND readmeUsageTest ${CMAKE_CURRENT_SOURCE_DIR}/libtiff-pics/pc260001.tif)
 
 add_executable(tiffVersionTest tiffVersionTest.cpp)
-target_link_libraries(tiffVersionTest PRIVATE TiffCraft)
+target_link_libraries(tiffVersionTest PRIVATE TiffCraft doctest)
 target_compile_definitions(tiffVersionTest PRIVATE TICFCRAFT_EXPECTED_VERSION="${PROJECT_VERSION}")
 add_test(NAME tiffVersionTest COMMAND tiffVersionTest)
 
 add_executable(tiffStdOutTest tiffStdOutTest.cpp)
-target_link_libraries(tiffStdOutTest PRIVATE TiffCraft)
+target_link_libraries(tiffStdOutTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffStdOutTest COMMAND tiffStdOutTest)

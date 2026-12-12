@@ -31,8 +31,7 @@
 
 #include <tiffcraft/TiffImage.hpp>
 
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest.h"
+#include <doctest/doctest.h>
 
 #include <string>
 

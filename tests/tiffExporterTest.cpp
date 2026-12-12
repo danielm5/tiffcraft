@@ -31,9 +31,7 @@
 
 #include <tiffcraft/TiffExporter.hpp>
 
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#define DOCTEST_CONFIG_DOUBLE_STRINGIFY
-#include "doctest.h"
+#include <doctest/doctest.h>
 
 #include <string>
 #include <filesystem>
@@ -1113,10 +1111,12 @@ TEST_CASE("TiffExporterAny multi-IFD export") {
   le32(ifd1Offset);
   // IFD1 + pixels
   writeIfd(pix1Offset, ifd2Offset);
-  stream.write(reinterpret_cast<const char*>(pix1.data()), pix1.size());
+  stream.write(reinterpret_cast<const char*>(pix1.data()),
+               static_cast<std::streamsize>(pix1.size()));
   // IFD2 + pixels
   writeIfd(pix2Offset, 0);
-  stream.write(reinterpret_cast<const char*>(pix2.data()), pix2.size());
+  stream.write(reinterpret_cast<const char*>(pix2.data()),
+               static_cast<std::streamsize>(pix2.size()));
 
   TiffExporterAny exporter;
   load(stream, std::ref(exporter));
