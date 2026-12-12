@@ -55,7 +55,7 @@ option(TIFFCRAFT_BUILD_ALL
 
 if(TIFFCRAFT_BUILD_ALL)
   # Include build options
-  include(cmake/ASan.cmake)
+  include(cmake/Sanitizers.cmake)
   include(cmake/Warnings.cmake)
 
   # Enable testing

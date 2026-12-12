@@ -48,6 +48,13 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   planar configuration values in `tiff_info`, backed by the new
   `photometricInterpretationName`, `compressionName`, and
   `planarConfigurationName` helpers in `TiffStdOut`.
+- Sanitizer options in `cmake/Sanitizers.cmake`: `TIFFCRAFT_USE_ASAN` (still on
+  by default for Debug builds), `TIFFCRAFT_USE_UBSAN`, `TIFFCRAFT_USE_TSAN`,
+  and `TIFFCRAFT_USE_MSAN`. GCC, Clang, and clang-cl are supported; MSVC
+  supports ASan only.
+- Platform-agnostic Clang presets: `clang-relwithdebinfo` (Makefiles) and
+  `clang-ninja-relwithdebinfo` (Ninja), which build `RelWithDebInfo` with ASan
+  and UBSan on Linux, macOS, and Windows.
 
 ### Changed
 

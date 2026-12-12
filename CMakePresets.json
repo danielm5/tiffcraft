@@ -23,6 +23,14 @@
       }
     },
     {
+      "name": "relwithdebinfo-config",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/relwithdebinfo",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
       "name": "win64",
       "hidden": true,
       "condition": {
@@ -67,6 +75,14 @@
       }
     },
     {
+      "name": "clang",
+      "hidden": true,
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    },
+    {
       "name": "gcc-unix",
       "hidden": true,
       "cacheVariables": {
@@ -100,6 +116,16 @@
       "name": "msvc-win64-ninja",
       "hidden": true,
       "inherits": ["msvc-win64","ninja"]
+    },
+    {
+      "name": "clang-make",
+      "hidden": true,
+      "inherits": ["clang","make"]
+    },
+    {
+      "name": "clang-ninja",
+      "hidden": true,
+      "inherits": ["clang","ninja"]
     },
     {
       "name": "clang-macos-make",
@@ -168,6 +194,24 @@
     {
       "name": "gcc-linux-ninja-release",
       "inherits": ["gcc-linux-ninja","release-config"]
+    },
+    {
+      "name": "clang-relwithdebinfo",
+      "description": "Clang sanitizers",
+      "inherits": ["clang-make","relwithdebinfo-config"],
+      "cacheVariables": {
+        "TIFFCRAFT_USE_ASAN": "ON",
+        "TIFFCRAFT_USE_UBSAN": "ON"
+      }
+    },
+    {
+      "name": "clang-ninja-relwithdebinfo",
+      "description": "Clang sanitizers (Ninja)",
+      "inherits": ["clang-ninja","relwithdebinfo-config"],
+      "cacheVariables": {
+        "TIFFCRAFT_USE_ASAN": "ON",
+        "TIFFCRAFT_USE_UBSAN": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -232,6 +276,16 @@
       "name": "gcc-linux-ninja-release",
       "configurePreset": "gcc-linux-ninja-release",
       "configuration": "Release"
+    },
+    {
+      "name": "clang-relwithdebinfo",
+      "configurePreset": "clang-relwithdebinfo",
+      "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "clang-ninja-relwithdebinfo",
+      "configurePreset": "clang-ninja-relwithdebinfo",
+      "configuration": "RelWithDebInfo"
     }
   ],
   "testPresets": [
@@ -294,6 +348,16 @@
       "name": "gcc-linux-ninja-release",
       "configurePreset": "gcc-linux-ninja-release",
       "configuration": "Release"
+    },
+    {
+      "name": "clang-relwithdebinfo",
+      "configurePreset": "clang-relwithdebinfo",
+      "configuration": "RelWithDebInfo"
+    },
+    {
+      "name": "clang-ninja-relwithdebinfo",
+      "configurePreset": "clang-ninja-relwithdebinfo",
+      "configuration": "RelWithDebInfo"
     }
   ]
 }
