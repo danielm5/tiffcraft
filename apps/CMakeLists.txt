@@ -2,7 +2,7 @@
 tiffcraft_enable_warnings()
 
 add_executable(tiff_exporter tiff_exporter.cpp)
-target_link_libraries(tiff_exporter PRIVATE TiffCraft)
+target_link_libraries(tiff_exporter PRIVATE TiffCraft stb)
 
 add_executable(tiff_info tiff_info.cpp)
 target_link_libraries(tiff_info PRIVATE TiffCraft)

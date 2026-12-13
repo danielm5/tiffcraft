@@ -124,6 +124,10 @@ namespace TiffCraft
       , bitsPerSample_{bitsPerSample}
     {}
 
+    //! \brief Check if the compression type is packed (i.e., not uncompressed).
+    //! \return true if the compression type is packed, false if it is uncompressed.
+    bool isPacked() const { return compressionType_ != 1 /* no compression */; }
+
     //! \brief Unpack a rectangle of compressed TIFF image data.
     //! \param[in] rectData The compressed pixel data for the rectangle.
     //! \param[in] rectSize The size of the rectangle (width and height).
@@ -136,7 +140,7 @@ namespace TiffCraft
     {
       switch (compressionType_) {
         case 1: // No compression
-          return rectData;
+          throw std::logic_error{"Unpacker::unpackRectangle called for uncompressed data"};
         case 32773: // PackBits compression
           PackBits::unpackRectangle(
             rectData, rectSize, samplesPerPixel_, bitsPerSample_, unpackedData_);

@@ -59,6 +59,7 @@
 #include <numeric>
 #include <string>
 #include <array>
+#include <utility>
 
 namespace TiffCraft
 {
@@ -419,8 +420,8 @@ namespace TiffCraft
     // Accessor for the exported image
     const Image& image() const { return image_; }
 
-    // Accessor for the exported image
-    [[nodiscard]] Image takeImage() { return std::move(image_); }
+    // Accessor for the exported image. Leaves the exporter with an empty image.
+    [[nodiscard]] Image takeImage() { return std::exchange(image_, Image{}); }
 
     // Callback for TiffCraft::load() function
     virtual void operator()(
@@ -879,8 +880,9 @@ namespace TiffCraft
           for (size_t rectX = 0; rectX < rectAcross; ++rectX) {
             const size_t dstCol = rectX * planeWidth;
             currRectSize.width = std::min(planeWidth, image.width - dstCol);
-            const auto& rectData = unpacker.unpackRectangle(
-              getRect(plane, rectY, rectX), currRectSize);
+            const auto& rect = getRect(plane, rectY, rectX);
+            const auto& rectData = unpacker.isPacked()
+              ? unpacker.unpackRectangle(rect, currRectSize) : rect;
             copyRectangle<SrcType, DstType, OpType>(
               rectData,                    // source pixel data
               currRectSize,                // source rectangle size

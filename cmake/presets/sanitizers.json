@@ -1,0 +1,40 @@
+{
+  "version": 4,
+  "configurePresets": [
+    {
+      "name": "ASan",
+      "hidden": true,
+      "cacheVariables": {
+        "TIFFCRAFT_USE_ASAN": "ON"
+      }
+    },
+    {
+      "name": "UBSan",
+      "hidden": true,
+      "cacheVariables": {
+        "TIFFCRAFT_USE_UBSAN": "ON"
+      }
+    },
+    {
+      "name": "TSan",
+      "hidden": true,
+      "cacheVariables": {
+        "TIFFCRAFT_USE_TSAN": "ON"
+      }
+    },
+    {
+      "name": "MSan",
+      "hidden": true,
+      "cacheVariables": {
+        "TIFFCRAFT_USE_MSAN": "ON"
+      }
+    },
+    {
+      "name": "clang-tidy",
+      "hidden": true,
+      "cacheVariables": {
+        "TIFFCRAFT_USE_CLANG_TIDY": "ON"
+      }
+    }
+  ]
+}

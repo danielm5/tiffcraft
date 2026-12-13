@@ -4,4 +4,4 @@ source "$(dirname "$0")/shared_cmake_preset.sh" "$1"
 
 echo "Testing ${PRESET_NAME}"
 
-ctest --preset "${PRESET_NAME}" --output-on-failure
+ctest --test-dir "${PRESET_BINARY_DIR}" --output-on-failure

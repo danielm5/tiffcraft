@@ -31,21 +31,22 @@
 
 #include <tiffcraft/TiffCompression.hpp>
 
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#define DOCTEST_CONFIG_DOUBLE_STRINGIFY
-#include "doctest.h"
+#include <doctest/doctest.h>
 
 using namespace TiffCraft;
 
 TEST_CASE("UnpackerTest") {
-  { // Uncompressed data is passed through.
+  { // Uncompressed data throws an exception when unpackRectangle is called.
     const std::vector<std::byte> input{std::byte{0x12}, std::byte{0x34}};
     Unpacker uncompressed{1, 1, 8};
-    CHECK(&uncompressed.unpackRectangle(input, RectSize{2, 1}) == &input);
+    CHECK(uncompressed.isPacked() == false);
+    CHECK_THROWS_AS(uncompressed.unpackRectangle(input, RectSize{2, 1}),
+                    std::logic_error);
   }
   { // Invalid compression is rejected, independently of codec support.
     const std::vector<std::byte> input{std::byte{0x12}, std::byte{0x34}};
     Unpacker unsupported{0, 1, 8};
+    CHECK(unsupported.isPacked() == true);
     CHECK_THROWS_AS(unsupported.unpackRectangle(input, RectSize{2, 1}),
                     CompressionNotSupportedError);
   }

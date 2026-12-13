@@ -185,7 +185,7 @@ when consuming via `add_subdirectory` from a local checkout.
 To consume a CMake-installed TiffCraft package:
 
 ```sh
-cmake --install /path/to/tiffcraft/build/gcc-linux-release --prefix /path/to/install
+cmake --install /path/to/tiffcraft/build/release --prefix /path/to/install
 ```
 
 ```cmake

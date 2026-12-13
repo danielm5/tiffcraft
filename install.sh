@@ -13,7 +13,7 @@ done
 source "$(dirname "$0")/shared_cmake_preset.sh" "$PRESET_ARG"
 
 echo "Installing ${PRESET_NAME}"
-cmake --build --preset "${PRESET_NAME}" --target install
+cmake --build "${PRESET_BINARY_DIR}" --target install
 
 # Check for --version argument anywhere in the argument list
 VERSION_ARG=false

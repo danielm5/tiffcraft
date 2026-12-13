@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "configurePresets": [
+    {
+      "name": "vs17",
+      "hidden": true,
+      "generator": "Visual Studio 17 2022",
+      "toolset": "host=x64",
+      "architecture": "x64"
+    },
+    {
+      "name": "vs18",
+      "hidden": true,
+      "generator": "Visual Studio 18 2026",
+      "toolset": "host=x64",
+      "architecture": "x64"
+    },
+    {
+      "name": "make",
+      "hidden": true,
+      "generator": "Unix Makefiles"
+    },
+    {
+      "name": "ninja",
+      "hidden": true,
+      "generator": "Ninja"
+    }
+  ]
+}

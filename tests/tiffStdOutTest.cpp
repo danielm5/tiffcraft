@@ -29,15 +29,11 @@
 // Unit tests for <TiffStdOut.hpp> functions.
 //
 
-// doctest forward-declares std::tuple, which MSVC reports as C5285 unless
-// the header is already included.
-#include <tuple>
-
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
-#include "doctest.h"
+#include <doctest/doctest.h>
 
 #include <tiffcraft/TiffStdOut.hpp>
 
+#include <bit>
 #include <cstdint>
 #include <filesystem>
 #include <sstream>
@@ -55,7 +51,7 @@ TEST_CASE("toString(Tag) maps known tags and formats unknown tags") {
   CHECK(toString(Tag::ImageWidth) == "ImageWidth");
   CHECK(toString(Tag::PhotometricInterpretation) == "PhotometricInterpretation");
   CHECK(toString(Tag::Null) == "Null");
-  CHECK(toString(static_cast<Tag>(0xFFFF)) == "0xFFFF");
+  CHECK(toString(std::bit_cast<Tag>(uint16_t{0xFFFF})) == "0xFFFF");
 }
 
 TEST_CASE("toString(Type) maps every type and formats unknown types") {
@@ -71,7 +67,7 @@ TEST_CASE("toString(Type) maps every type and formats unknown types") {
   CHECK(toString(Type::SRATIONAL) == "SRATIONAL");
   CHECK(toString(Type::FLOAT) == "FLOAT");
   CHECK(toString(Type::DOUBLE) == "DOUBLE");
-  CHECK(toString(static_cast<Type>(0xFFFF)) == "!UNKNOWN");
+  CHECK(toString(std::bit_cast<Type>(uint16_t{0xFFFF})) == "!UNKNOWN");
 }
 
 TEST_CASE("photometricInterpretationName") {

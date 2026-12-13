@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22.0)
+cmake_minimum_required(VERSION 3.24.0)
 project(TiffCraft VERSION 0.2.0 LANGUAGES CXX)
 
 # Set C++ standard
@@ -55,11 +55,13 @@ option(TIFFCRAFT_BUILD_ALL
 
 if(TIFFCRAFT_BUILD_ALL)
   # Include build options
-  include(cmake/ASan.cmake)
+  include(cmake/Sanitizers.cmake)
   include(cmake/Warnings.cmake)
+  include(cmake/ClangTidy.cmake)
 
   # Enable testing
   enable_testing()
+  add_subdirectory(3rd-party)
   add_subdirectory(tests)
 
   # Build apps and code examples
