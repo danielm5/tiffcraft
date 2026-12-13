@@ -87,6 +87,12 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   variants into one set. Padded full-width planar chroma rows are no longer
   read; chroma rows use the standard `ceil(width / horizontal_subsampling)`
   stride.
+- clang-tidy now runs the bug-prone checks selected for this project as errors
+  (`bugprone-use-after-move`, `bugprone-exception-escape`,
+  `bugprone-incorrect-roundings`,
+  `bugprone-implicit-widening-of-multiplication-result`,
+  `bugprone-misplaced-widening-cast`); the remaining bug-prone checks are
+  disabled as false-positive noise for this codebase.
 
 ### Fixed
 
@@ -128,6 +134,16 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
 - README quick-start snippet fixed (removed undeclared `loadParams` argument;
   fixed `iffExporter` typo).
 - `Type::BYTE` entries print as integers instead of raw characters.
+- `apps/tiff_exporter` no longer lets exceptions escape `main`; unsupported
+  formats, channels, or bit depths now print an error instead of terminating.
+- Example programs `tiff_image` and `tiff_exporter` catch load errors and
+  report them on stderr instead of terminating.
+- `TiffExporter::copyRectangle` no longer forwards its operation argument in a
+  loop (latent use-after-move pattern).
+- The YCbCr conversion LUT rounds half away from zero, fixing off-by-one
+  entries for negative coefficients.
+- Test helpers avoid `int`-multiply overflow when computing pixel-buffer
+  sizes (`tests/netpbm.hpp`, `tests/tiffImageTest.cpp`).
 
 ## [0.1.0]
 

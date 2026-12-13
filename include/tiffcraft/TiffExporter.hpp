@@ -894,7 +894,7 @@ namespace TiffCraft
               dstPlane,                    // destination plane
               dstCol,                      // destination column
               dstRow,                      // destination row
-              std::forward<OpType>(op));
+              op);
           }
         }
       }
@@ -912,7 +912,7 @@ namespace TiffCraft
       size_t dstPlane,                        // destination plane
       size_t dstX,                            // destination column
       size_t dstY,                            // destination row
-      UnaryOp&& op)
+      const UnaryOp& op)
     {
       constexpr size_t bitsPerSrcPixel = 8 * sizeof(SrcType);
       const auto* src = rectData.data();
@@ -1289,8 +1289,15 @@ namespace TiffCraft
       std::vector<int32_t> yLUT, cbbLUT, crrLUT, cbgLUT, crgLUT;
 
       constexpr static int BitShift = 16;
-      constexpr static int32_t toFixed(float x) {
-        return static_cast<int32_t>(x * (1 << BitShift) + 0.5f);
+      static int32_t toFixed(float x) {
+        // NOLINTBEGIN(bugprone-incorrect-roundings)
+        // Deliberate round-half-away-from-zero (matches std::lroundf
+        // semantics). The ternary form is fully inlined, while
+        // std::lroundf lowers to a libm call on this toolchain.
+        const float scaled = x * (1 << BitShift);
+        return scaled >= 0 ? static_cast<int32_t>(scaled + 0.5f)
+                           : static_cast<int32_t>(scaled - 0.5f);
+        // NOLINTEND(bugprone-incorrect-roundings)
       }
       constexpr static uint8_t fromFixed(int32_t x) {
         return static_cast<uint8_t>(std::clamp(x >> BitShift, 0, 255));

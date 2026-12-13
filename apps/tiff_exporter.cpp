@@ -46,7 +46,7 @@ using namespace TiffCraft;
 Image convertImageTo8Bits(Image image);
 void saveImage(const std::string& filename, const Image& image);
 
-int main(int argc, char* argv[]) {
+int run(int argc, char* argv[]) {
   if (argc < 2) {
     std::cerr << "Usage: " << argv[0] << " <input.tif> [output.tif]" << std::endl;
     return 1;
@@ -60,14 +60,8 @@ int main(int argc, char* argv[]) {
 
   TiffExporterAny tiffExporter;
 
-  try {
-    std::cout << "Loading TIFF file: " << input_file << std::endl;
-    load(input_file, std::ref(tiffExporter), loadParams);
-  }
-  catch (const std::exception& ex) {
-    std::cerr << "Error: " << ex.what() << std::endl;
-    return 1;
-  }
+  std::cout << "Loading TIFF file: " << input_file << std::endl;
+  load(input_file, std::ref(tiffExporter), loadParams);
 
   if (tiffExporter.image().data.empty()) {
     std::cerr << "No image data loaded." << std::endl;
@@ -79,6 +73,15 @@ int main(int argc, char* argv[]) {
   saveImage(output_file, image);
 
   return 0;
+}
+
+int main(int argc, char* argv[]) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception& ex) {
+    std::cerr << "Error: " << ex.what() << std::endl;
+    return 1;
+  }
 }
 
 Image convertImageTo8Bits(Image image)

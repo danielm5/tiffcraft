@@ -487,7 +487,7 @@ TEST_CASE("TiffImage class") {
         constexpr size_t tilesInImage = tilesAcross * tilesDown;
         CHECK(imageData.size() == tilesInImage);
 
-        constexpr size_t expectedTileSize = 256 * 256;
+        constexpr size_t expectedTileSize = size_t{256} * 256;
         for (const auto& tile : imageData) {
           CHECK(tile.size() == expectedTileSize);
         }
