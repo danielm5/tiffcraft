@@ -56,12 +56,22 @@ namespace {
     }
     const auto& entry = ifd.getEntry(tag);
     switch (entry.type()) {
-      case Type::SHORT:
-        out = entry.values<std::uint16_t>()[0];
+      case Type::SHORT: {
+        const auto values = entry.values<std::uint16_t>();
+        if (values.empty()) {
+          return false;
+        }
+        out = values[0];
         return true;
-      case Type::LONG:
-        out = entry.values<std::uint32_t>()[0];
+      }
+      case Type::LONG: {
+        const auto values = entry.values<std::uint32_t>();
+        if (values.empty()) {
+          return false;
+        }
+        out = values[0];
         return true;
+      }
       default:
         return false;
     }

@@ -143,6 +143,21 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   entries for negative coefficients.
 - Test helpers avoid `int`-multiply overflow when computing pixel-buffer
   sizes (`tests/netpbm.hpp`, `tests/tiffImageTest.cpp`).
+- Hardened parsing against hostile TIFF input: `Entry::read` rejects
+  overflowing byte counts (TC-01), `readValue` verifies short reads (TC-02),
+  `copyRectangle` bounds-checks every sample read (TC-03), `Image::make` uses
+  checked arithmetic with a maximum decoded-size cap (TC-04), strips/tiles are
+  validated against the file size and the decoded-size cap before allocation
+  (TC-06), `TagValue::value()` bounds-checks its index (TC-07), oversized
+  `ImageWidth`/`ImageLength` values are rejected (TC-14), `YCbCrCoefficients`
+  rejects a zero green coefficient (TC-12), `SampleFormat` values other than
+  unsigned integer are rejected (TC-16), planar YCbCr rectangle counts are
+  computed per plane (TC-11), and the export dispatch no longer copies the
+  pixel data between exporters (TC-17). The `tiff_info` app guards empty
+  entries (TC-07), and `tiff_exporter` advertises `output.png` (TC-21).
+- Added the defect-regression suite from the code review
+  (`tests/defectRegressionTest.cpp`, `tests/defectCrashCases.cpp`,
+  `tests/defectAppTest.cmake`) covering TC-01…TC-21.
 
 ## [0.1.0]
 

@@ -48,7 +48,7 @@ void saveImage(const std::string& filename, const Image& image);
 
 int run(int argc, char* argv[]) {
   if (argc < 2) {
-    std::cerr << "Usage: " << argv[0] << " <input.tif> [output.tif]" << std::endl;
+    std::cerr << "Usage: " << argv[0] << " <input.tif> [output.png]" << std::endl;
     return 1;
   }
 

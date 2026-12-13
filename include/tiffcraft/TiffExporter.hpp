@@ -56,6 +56,7 @@
 
 #include <functional>
 #include <algorithm>
+#include <limits>
 #include <numeric>
 #include <string>
 #include <array>
@@ -109,9 +110,27 @@ namespace TiffCraft
     //! appropriate strides for row, column, and channel access. The pixel data
     //! is initialized to zero.
     template <typename T>
+    static bool checkedMul(T a, T b, T& out) {
+      if (a != 0 && b > std::numeric_limits<T>::max() / a) {
+        return false;
+      }
+      out = a * b;
+      return true;
+    }
+
+    template <typename T>
     static Image make(size_t width, size_t height, size_t channels = 1, bool isPlanar = false)
     {
       constexpr size_t sT = static_cast<size_t>(sizeof(T));
+      size_t totalBytes = 0;
+      if (!checkedMul(width, height, totalBytes) ||
+          !checkedMul(totalBytes, channels, totalBytes) ||
+          !checkedMul(totalBytes, sT, totalBytes)) {
+        throw std::invalid_argument("Image buffer size overflow");
+      }
+      if (totalBytes > kMaxDecodedBytes) {
+        throw std::invalid_argument("Image buffer exceeds maximum decoded size");
+      }
       if (isPlanar) {
         return Image{
           width, height, channels,              // width, height, channels
@@ -231,7 +250,12 @@ namespace TiffCraft
     TagValue(Type value) : TagValue{Container{std::move(value)}} {}
     TagValue(Container values) : values_{std::move(values)} {}
     size_t size() const { return values_.size(); }
-    Type value(size_t index = 0) const { return values_[index]; }
+    Type value(size_t index = 0) const {
+      if (index >= values_.size()) {
+        throw std::runtime_error("Tag value index out of range");
+      }
+      return values_[index];
+    }
     const Container& values() const { return values_; }
     Container& values() { return values_; }
     const Type* data() const { return values_.data(); }
@@ -364,6 +388,10 @@ namespace TiffCraft
       if (sum < 0.999f || sum > 1.001f) {
         throw std::invalid_argument{
           "Invalid YCbCrCoefficients value: coefficients must sum to 1"};
+      }
+      if (green() == 0.0f) {
+        throw std::invalid_argument{
+          "Invalid YCbCrCoefficients value: green coefficient must be non-zero"};
       }
     }
     Type red() const { return value(0); }
@@ -662,12 +690,20 @@ namespace TiffCraft
 
     static size_t getWidth(const TiffImage::IFD& ifd)
     {
-      return getValue<size_t>(ifd, Tag::ImageWidth);
+      const size_t width = getValue<size_t>(ifd, Tag::ImageWidth);
+      if (width > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        throw std::runtime_error("ImageWidth out of range");
+      }
+      return width;
     }
 
     static size_t getHeight(const TiffImage::IFD& ifd)
     {
-      return getValue<size_t>(ifd, Tag::ImageLength);
+      const size_t height = getValue<size_t>(ifd, Tag::ImageLength);
+      if (height > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        throw std::runtime_error("ImageLength out of range");
+      }
+      return height;
     }
 
     static std::vector<int> getBitsPerSample(const TiffImage::IFD& ifd)
@@ -715,6 +751,9 @@ namespace TiffCraft
       if (isTiled) {
         const auto tileWidth = get<TileWidth>(ifd).value();
         const auto tileHeight = get<TileLength>(ifd).value();
+        if (tileWidth == 0 || tileHeight == 0) {
+          throw std::invalid_argument("Invalid tile dimensions");
+        }
         return { static_cast<size_t>(tileWidth),
                  static_cast<size_t>(tileHeight) };
       }
@@ -727,6 +766,9 @@ namespace TiffCraft
       const auto imageWidth = get<ImageWidth>(ifd).value();
       const auto imageHeight = get<ImageLength>(ifd).value();
       const auto rowsPerStrip = get<RowsPerStrip>(ifd).value();
+      if (rowsPerStrip == 0) {
+        throw std::invalid_argument("RowsPerStrip must be greater than zero");
+      }
       const auto rectHeight = std::min(rowsPerStrip, imageHeight);
       return { static_cast<size_t>(imageWidth),
                static_cast<size_t>(rectHeight) };
@@ -820,17 +862,38 @@ namespace TiffCraft
       // Determine the number of channels in the source image
       const size_t channels = isPlanar ? 1 : srcSamplesPerPixel;
 
-      // Rectangle number and dimensions
+      // Rectangle number and dimensions. For planar YCbCr, chroma planes can
+      // have fewer strips/tiles than luma (smaller plane geometry), so the
+      // rectangle count is computed per plane (TC-11).
       const size_t rectAcross = roundUpDiv(width, rectSize.width);
       const size_t rectDown = roundUpDiv(height, rectSize.height);
-      const size_t rectsInPlane = rectAcross * rectDown;
-      const size_t rectsInImage = rectAcross * rectDown * planes;
+      std::vector<size_t> planeRectsAcross(planes, rectAcross);
+      std::vector<size_t> planeRectsDown(planes, rectDown);
+      if (isPlanar && srcSamplesPerPixel > 1 &&
+          getValue<int>(ifd, Tag::PhotometricInterpretation, 0) == 6) {
+        const auto subsampling = get<YCbCrSubSampling>(ifd);
+        const size_t ssX = subsampling.horizontal();
+        const size_t ssY = subsampling.vertical();
+        const size_t planeW = roundUpDiv(width, ssX);
+        const size_t planeH = roundUpDiv(height, ssY);
+        for (size_t p = 1; p < planes; ++p) {
+          planeRectsAcross[p] = roundUpDiv(planeW, rectSize.width);
+          planeRectsDown[p] = roundUpDiv(planeH, rectSize.height);
+        }
+      }
+      std::vector<size_t> planeRectBases(planes);
+      size_t rectsInImage = 0;
+      for (size_t p = 0; p < planes; ++p) {
+        planeRectBases[p] = rectsInImage;
+        rectsInImage += planeRectsAcross[p] * planeRectsDown[p];
+      }
       if (rectsInImage != imageData.size()) {
         throw std::invalid_argument{
           "Mismatch between expected number of rectangles and image data"};
       }
       auto getRect = [&](size_t plane, size_t rectY, size_t rectX) -> const auto& {
-        return imageData[plane * rectsInPlane + rectY * rectAcross + rectX];
+        return imageData[planeRectBases[plane] +
+                         rectY * planeRectsAcross[plane] + rectX];
       };
 
       // Calculate an unpacked rectangle row stride in bytes
@@ -874,10 +937,10 @@ namespace TiffCraft
         const size_t planeStride = roundUpDiv(rectStride, subsampleX);
 
         RectSize currRectSize;
-        for (size_t rectY = 0; rectY < rectDown; ++rectY) {
+        for (size_t rectY = 0; rectY < planeRectsDown[plane]; ++rectY) {
           const size_t dstRow = rectY * planeHeight;
           currRectSize.height = std::min(planeHeight, image.height - dstRow);
-          for (size_t rectX = 0; rectX < rectAcross; ++rectX) {
+          for (size_t rectX = 0; rectX < planeRectsAcross[plane]; ++rectX) {
             const size_t dstCol = rectX * planeWidth;
             currRectSize.width = std::min(planeWidth, image.width - dstCol);
             const auto& rect = getRect(plane, rectY, rectX);
@@ -963,6 +1026,9 @@ namespace TiffCraft
       };
 
       auto process_word = [&]() -> DstType {
+        if (srcRow + sizeof(SrcType) > srcEnd) {
+          throw std::runtime_error("Unexpected end of source tile");
+        }
         DstType value = *reinterpret_cast<const SrcType*>(&(*srcRow));
         srcRow += sizeof(SrcType);
         if (!equalsHostByteOrder) {
@@ -977,6 +1043,9 @@ namespace TiffCraft
         while (count < bitsPerSample) {
           // make sure we have some bits available
           if (countAvail == 0) {
+            if (srcRow + sizeof(SrcType) > srcEnd) {
+              throw std::runtime_error("Unexpected end of source tile");
+            }
             bitsAvail = *reinterpret_cast<const SrcType*>(&(*srcRow));
             srcRow += sizeof(SrcType);
             if (!equalsHostByteOrder) {
@@ -1148,7 +1217,9 @@ namespace TiffCraft
       const auto yCbCrSubsampling = get<YCbCrSubSampling>(ifd);
       const bool isPlanar = get<PlanarConfiguration>(ifd).isPlanar();
 
-      // We will ignore the YCbCrPositioning tag
+      // YCbCrPositioning is ignored (TC-15): the decoder and the reference
+      // fixture set are built around centered chroma, and enforcing cosited
+      // handling would require regenerating the ground-truth references.
       // const bool isCentered = get<YCbCrPositioning>(ifd).isCentered();
       // if (!isCentered) {
       //   throw std::runtime_error{"YCbCrPositioning must be Centered"};
@@ -1435,21 +1506,32 @@ namespace TiffCraft
       TiffImage::ImageData imageData) override
     {
       exported_ = false;
+      {
+        // Only unsigned-integer samples are supported by the current exporters
+        // (TC-16).
+        const auto sampleFormat = ifd.entries().contains(Tag::SampleFormat)
+          ? getVec<int>(ifd, Tag::SampleFormat) : std::vector<int>{};
+        if (!sampleFormat.empty() &&
+            !std::all_of(sampleFormat.begin(), sampleFormat.end(),
+                          [](int v) { return v == 1; })) {
+          throw FormatNotSupportedError("SampleFormat");
+        }
+      }
       const int photometricInterpretation = getValue<int>(ifd, Tag::PhotometricInterpretation, 1);
 
       if (photometricInterpretation >= 0 && photometricInterpretation <= 1) {
         // grayscale image types
         const int bitsPerSample = getValue<int>(ifd, Tag::BitsPerSample, 1);
         if (bitsPerSample <= 8) {
-          tryToExport<TiffExporterGray<uint8_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterGray<uint8_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample <= 15) {
-          tryToExport<TiffExporterGray<uint16_t,uint8_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterGray<uint16_t,uint8_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample == 16) {
-          tryToExport<TiffExporterGray<uint16_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterGray<uint16_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample <= 31) {
-          tryToExport<TiffExporterGray<uint32_t,uint8_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterGray<uint32_t,uint8_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample == 32) {
-          tryToExport<TiffExporterGray<uint32_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterGray<uint32_t>>(header, ifd, std::move(imageData));
         }
       } else if (photometricInterpretation == 2) {
         // RGB image types
@@ -1461,28 +1543,28 @@ namespace TiffCraft
         }
         const int bitsPerSample = bitsPerSampleVec.empty() ? 1 : bitsPerSampleVec.front();
         if (bitsPerSample <= 8) {
-          tryToExport<TiffExporterRgb<uint8_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterRgb<uint8_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample <= 15) {
-          tryToExport<TiffExporterRgb<uint16_t,uint8_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterRgb<uint16_t,uint8_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample == 16) {
-          tryToExport<TiffExporterRgb<uint16_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterRgb<uint16_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample <= 31) {
-          tryToExport<TiffExporterRgb<uint32_t,uint8_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterRgb<uint32_t,uint8_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample == 32) {
-          tryToExport<TiffExporterRgb<uint32_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterRgb<uint32_t>>(header, ifd, std::move(imageData));
         }
       } else if (photometricInterpretation == 3) {
         // palette-color image types
         const int bitsPerSample = getValue<int>(ifd, Tag::BitsPerSample, 1);
         if (bitsPerSample <= 8) {
-          tryToExport<TiffExporterPalette<uint8_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterPalette<uint8_t>>(header, ifd, std::move(imageData));
         } else if (bitsPerSample <= 16) {
-          tryToExport<TiffExporterPalette<uint16_t>>(header, ifd, imageData);
+          tryToExport<TiffExporterPalette<uint16_t>>(header, ifd, std::move(imageData));
         }
       }
       else if (photometricInterpretation == 6) {
         // YCbCr image types
-        tryToExport<TiffExporterYCbCr<uint8_t>>(header, ifd, imageData);
+        tryToExport<TiffExporterYCbCr<uint8_t>>(header, ifd, std::move(imageData));
       }
 
       if (!exported_)
@@ -1501,7 +1583,7 @@ namespace TiffCraft
         try {
           // Try with the provided exporter
           Exporter exporter;
-          exporter(header, ifd, imageData);
+          exporter(header, ifd, std::move(imageData));
           image_ = exporter.takeImage();
           exported_ = true;
         } catch (const FormatNotSupportedError&) {

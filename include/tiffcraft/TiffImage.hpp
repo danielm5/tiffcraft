@@ -63,6 +63,7 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <cassert>
 #include <memory>
 #include <string>
@@ -101,6 +102,11 @@ namespace TiffCraft {
   constexpr int MAJOR_VERSION = 0;
   constexpr int MINOR_VERSION = 2;
   constexpr int PATCH_VERSION = 0;
+
+  // Maximum total decoded pixel-buffer size accepted for a single image.
+  // Defensive cap against hostile strip/tile byte counts and overflowing
+  // image-size arithmetic (see CODE_REVIEW.md TC-04/TC-06).
+  constexpr size_t kMaxDecodedBytes = size_t{1} << 31; // 2 GiB
 
   inline std::string version() {
     return std::to_string(MAJOR_VERSION)
@@ -332,6 +338,9 @@ namespace TiffCraft {
       throw std::runtime_error("Stream is not valid for reading");
     }
     stream.read(reinterpret_cast<char*>(&value), sizeof(value));
+    if (!stream || stream.gcount() != static_cast<std::streamsize>(sizeof(value))) {
+      throw std::runtime_error("Failed to read the requested number of bytes from the stream");
+    }
     if (mustSwap) {
       value = swap(value);
     }
@@ -598,7 +607,11 @@ namespace TiffCraft {
           if (sizeof(T) != TiffCraft::typeBytes(type_)) {
             throw std::runtime_error("Invalid type size for values span");
           }
-          return std::span<const T>(reinterpret_cast<const T*>(values_.data()), count());
+          if (values_.size() % sizeof(T) != 0) {
+            throw std::runtime_error("Invalid value buffer size for entry type");
+          }
+          return std::span<const T>(
+            reinterpret_cast<const T*>(values_.data()), values_.size() / sizeof(T));
         }
 
         uint32_t bytes() const { return count() * TiffCraft::typeBytes(type_); }
@@ -609,8 +622,14 @@ namespace TiffCraft {
           entry.type_ = static_cast<Type>(readValue<uint16_t>(stream, mustSwap));
           entry.count_ = readValue<uint32_t>(stream, mustSwap);
 
-          // Read the value
-          const uint32_t valueSize = entry.bytes();
+          // Read the value, computing the byte count with an overflow check so
+          // a hostile count cannot wrap the allocation (TC-01).
+          const uint64_t rawSize =
+            static_cast<uint64_t>(entry.count_) * TiffCraft::typeBytes(entry.type_);
+          if (rawSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
+            throw std::runtime_error("Entry byte count overflows size_t");
+          }
+          const size_t valueSize = static_cast<size_t>(rawSize);
           entry.values_.resize(valueSize);
           if (valueSize <= sizeof(uint32_t)) {
             // Value fits in 4 bytes, read directly
@@ -754,6 +773,14 @@ namespace TiffCraft {
       return image;
     }
 
+    static std::streamsize streamSize(std::istream& stream) {
+      const std::streampos pos = stream.tellg();
+      stream.seekg(0, std::ios_base::end);
+      const std::streamsize size = stream.tellg();
+      stream.seekg(pos);
+      return size;
+    }
+
     static ImageData readImageStrips(std::istream& stream, const IFD& ifd) {
       std::vector<uint32_t> stripOffsets, stripByteCounts;
       { //copy offsets
@@ -767,13 +794,24 @@ namespace TiffCraft {
       if (stripOffsets.size() != stripByteCounts.size()) {
         throw std::runtime_error("Mismatch between number of StripOffsets and StripByteCounts");
       }
+      const std::streamsize fileSize = streamSize(stream);
       ImageData imageData;
+      size_t decodedTotal = 0;
       for (size_t i = 0; i < stripOffsets.size(); ++i) {
         const uint32_t offset = stripOffsets[i];
         const uint32_t byteCount = stripByteCounts[i];
         if (offset < 8 || byteCount == 0) {
           throw std::runtime_error("Invalid strip offset or byte count");
         }
+        if (static_cast<uint64_t>(offset) + byteCount >
+            static_cast<uint64_t>(fileSize)) {
+          throw std::runtime_error("Strip data extends beyond end of file");
+        }
+        if (decodedTotal > kMaxDecodedBytes ||
+            byteCount > kMaxDecodedBytes - decodedTotal) {
+          throw std::runtime_error("Strip data exceeds maximum decoded size");
+        }
+        decodedTotal += byteCount;
         imageData.emplace_back(byteCount);
         readAt(stream, offset, imageData.back().data(), byteCount);
       }
@@ -793,13 +831,24 @@ namespace TiffCraft {
       if (tileOffsets.size() != tileByteCounts.size()) {
         throw std::runtime_error("Mismatch between number of TileOffsets and TileByteCounts");
       }
+      const std::streamsize fileSize = streamSize(stream);
       ImageData imageData;
+      size_t decodedTotal = 0;
       for (size_t i = 0; i < tileOffsets.size(); ++i) {
         const uint32_t offset = tileOffsets[i];
         const uint32_t byteCount = tileByteCounts[i];
         if (offset < 8 || byteCount == 0) {
           throw std::runtime_error("Invalid tile offset or byte count");
         }
+        if (static_cast<uint64_t>(offset) + byteCount >
+            static_cast<uint64_t>(fileSize)) {
+          throw std::runtime_error("Tile data extends beyond end of file");
+        }
+        if (decodedTotal > kMaxDecodedBytes ||
+            byteCount > kMaxDecodedBytes - decodedTotal) {
+          throw std::runtime_error("Tile data exceeds maximum decoded size");
+        }
+        decodedTotal += byteCount;
         imageData.emplace_back(byteCount);
         readAt(stream, offset, imageData.back().data(), byteCount);
       }
