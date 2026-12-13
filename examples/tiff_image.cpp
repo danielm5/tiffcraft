@@ -32,7 +32,7 @@
 #include <tiffcraft/TiffImage.hpp>
 #include <iostream>
 
-int main(int argc, char* argv[]) {
+int run(int argc, char* argv[]) {
   if (argc < 2) {
     std::cerr << "Usage: " << argv[0] << " <image.tiff>" << std::endl;
     return 1;
@@ -50,7 +50,7 @@ int main(int argc, char* argv[]) {
 
       size_t totalBytes = 0;
       for (const auto& vec : imageData) {
-          totalBytes += vec.size();
+        totalBytes += vec.size();
       }
       std::cout << "Image data bytes: " << totalBytes << std::endl;
 
@@ -70,8 +70,16 @@ int main(int argc, char* argv[]) {
                 << std::endl;
 
       // Add your own image processing code here
-
     });
 
   return 0;
+}
+
+int main(int argc, char* argv[]) {
+  try {
+    return run(argc, argv);
+  } catch (const std::exception& ex) {
+    std::cerr << "Error: " << ex.what() << std::endl;
+    return 1;
+  }
 }

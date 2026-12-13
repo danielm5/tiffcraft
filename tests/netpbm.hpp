@@ -154,7 +154,7 @@ namespace netpbm {
         // Read binary PPM
         pixels.resize(width * height);
         file.read(reinterpret_cast<char*>(pixels.data()),
-                  width * height * sizeof(PixelType));
+                  static_cast<size_t>(width) * height * sizeof(PixelType));
         if (!file) {
           throw std::runtime_error{"Failed to read binary pixel data"};
         }
@@ -174,7 +174,7 @@ namespace netpbm {
           pixels.push_back(static_cast<PixelType>(gray));
       }
     }
-    if (pixels.size() != static_cast<size_t>(width * height)) {
+    if (pixels.size() != static_cast<size_t>(width) * height) {
       throw std::runtime_error{"Pixel count does not match image size"};
     }
 
