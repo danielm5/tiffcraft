@@ -58,8 +58,7 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   and UBSan on Linux, macOS, and Windows.
 - A `TIFFCRAFT_USE_CLANG_TIDY` CMake option that runs `clang-tidy` on every
   translation unit with the static analyzer checks (`-*,clang-analyzer-*`) and
-  treats its warnings as errors. The GCC and Clang `debug` and
-  `relwithdebinfo` presets enable it.
+  treats its warnings as errors. The `relwithdebinfo` preset enables it.
 
 ### Changed
 
