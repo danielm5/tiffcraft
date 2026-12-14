@@ -264,7 +264,7 @@ namespace TiffCraft {
   void copyVector(const std::byte* src, size_t count, std::vector<DstType>& dest) {
     if constexpr (std::is_convertible_v<SrcType, DstType>) {
       if constexpr (sizeof(DstType) < sizeof(SrcType)) {
-        throw std::runtime_error("Destination type size is smaller than source type size");
+        throw std::runtime_error{"Destination type size is smaller than source type size"};
       }
       else {
         dest.resize(count);
@@ -274,7 +274,7 @@ namespace TiffCraft {
         }
       }
     } else {
-      throw std::runtime_error("Source type is not convertible to destination type");
+      throw std::runtime_error{"Source type is not convertible to destination type"};
     }
   }
 
@@ -670,6 +670,64 @@ namespace TiffCraft {
           return entry;
         }
 
+        //! \brief Copy and convert the values in this entry to a buffer of
+        //!        the requested type.
+        //! \tparam DstType The destination type to convert the values to.
+        //! \param[out] dst The destination buffer for the converted values.
+        //!                 Must be large enough to hold all values.
+        //! \throw std::invalid_argument if the destination buffer is nullptr.
+        //! \throw std::runtime_error if the source type is rational and any
+        //!                           denominator is zero.
+        //!
+        //! This function is used to convert the values array to a buffer of any
+        //! type. Values are converted from the source type to the destination
+        //! type, possibly losing precision.
+        template <typename DstType>
+        void copyAs(DstType* dst) const
+        {
+          if (dst == nullptr) {
+            throw std::invalid_argument{"Destination buffer cannot be null"};
+          }
+          if (count() == 0) {
+            return; // Nothing to copy
+          }
+          return dispatchType(type(), [&, this]<Type type>() {
+            using SrcType = TypeTraits_t<type>;
+            const auto* src = reinterpret_cast<const SrcType*>(values());
+            for (size_t i = 0; i < count(); ++i) {
+              if constexpr (is_rational_v<SrcType>) {
+                if (src[i].denominator == 0) {
+                  throw std::runtime_error{
+                    "Rational value with zero denominator in TIFF entry"};
+                }
+                const auto numerator = static_cast<DstType>(src[i].numerator);
+                const auto denominator = static_cast<DstType>(src[i].denominator);
+                dst[i] = numerator / denominator;
+              }
+              else {
+                dst[i] = static_cast<DstType>(src[i]);
+              }
+            }
+          });
+        }
+
+        //! \brief Copy and convert the values in this entry to a vector of
+        //!        the requested type.
+        //! \tparam DstType The destination type to convert the values to.
+        //! \return A vector containing the values from the TIFF entry.
+        //! \throw std::runtime_error if the source type is rational and any
+        //!                           denominator is zero.
+        template <typename DstType>
+        std::vector<DstType> vector() const {
+          if (count() == 0) {
+            // Return an empty vector if there are no values to copy
+            return {};
+          }
+          std::vector<DstType> v(count());
+          copyAs<DstType>(v.data());
+          return v;
+        }
+
         bool operator==(const Entry& other) const {
           return tag_ == other.tag_ &&
                  type_ == other.type_ &&
@@ -686,13 +744,18 @@ namespace TiffCraft {
 
       const std::map<Tag, Entry>& entries() const { return entries_; }
 
-      const Entry& getEntry(Tag tag,
-        std::string errorMessage = "Entry not found") const {
-        auto it = entries_.find(tag);
-        if (it == entries_.end()) {
-          throw std::runtime_error(errorMessage);
+      std::optional<Entry> get(Tag tag) const {
+        if (auto it = entries_.find(tag); it != entries_.end()) {
+          return it->second;
         }
-        return it->second;
+        return std::nullopt;
+      }
+
+      const Entry& getEntry(Tag tag) const {
+        if (auto it = entries_.find(tag); it != entries_.end()) {
+          return it->second;
+        }
+        throw std::runtime_error{"Entry not found"};
       }
 
       static IFD read(std::istream& stream, bool mustSwap = false) {
@@ -783,16 +846,20 @@ namespace TiffCraft {
 
     static ImageData readImageStrips(std::istream& stream, const IFD& ifd) {
       std::vector<uint32_t> stripOffsets, stripByteCounts;
-      { //copy offsets
-        const auto& entry = ifd.getEntry(Tag::StripOffsets, "StripOffsets entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), stripOffsets);
+      if (auto entry = ifd.get(Tag::StripOffsets); entry.has_value()) {
+        // Copy offsets
+        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), stripOffsets);
+      } else {
+        throw std::runtime_error{"StripOffsets entry not found in IFD"};
       }
-      { //copy byte counts
-        const auto& entry = ifd.getEntry(Tag::StripByteCounts, "StripByteCounts entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), stripByteCounts);
+      if (auto entry = ifd.get(Tag::StripByteCounts); entry.has_value()) {
+        // Copy byte counts
+        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), stripByteCounts);
+      } else {
+        throw std::runtime_error{"StripByteCounts entry not found in IFD"};
       }
       if (stripOffsets.size() != stripByteCounts.size()) {
-        throw std::runtime_error("Mismatch between number of StripOffsets and StripByteCounts");
+        throw std::runtime_error{"Mismatch between number of StripOffsets and StripByteCounts"};
       }
       const std::streamsize fileSize = streamSize(stream);
       ImageData imageData;
@@ -801,15 +868,15 @@ namespace TiffCraft {
         const uint32_t offset = stripOffsets[i];
         const uint32_t byteCount = stripByteCounts[i];
         if (offset < 8 || byteCount == 0) {
-          throw std::runtime_error("Invalid strip offset or byte count");
+          throw std::runtime_error{"Invalid strip offset or byte count"};
         }
         if (static_cast<uint64_t>(offset) + byteCount >
             static_cast<uint64_t>(fileSize)) {
-          throw std::runtime_error("Strip data extends beyond end of file");
+          throw std::runtime_error{"Strip data extends beyond end of file"};
         }
         if (decodedTotal > kMaxDecodedBytes ||
             byteCount > kMaxDecodedBytes - decodedTotal) {
-          throw std::runtime_error("Strip data exceeds maximum decoded size");
+          throw std::runtime_error{"Strip data exceeds maximum decoded size"};
         }
         decodedTotal += byteCount;
         imageData.emplace_back(byteCount);
@@ -820,16 +887,20 @@ namespace TiffCraft {
 
     static ImageData readImageTiles(std::istream& stream, const IFD& ifd) {
       std::vector<uint32_t> tileOffsets, tileByteCounts;
-      { //copy offsets
-        const auto& entry = ifd.getEntry(Tag::TileOffsets, "TileOffsets entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), tileOffsets);
+      if (auto entry = ifd.get(Tag::TileOffsets); entry.has_value()) {
+        // Copy offsets
+        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), tileOffsets);
+      } else {
+        throw std::runtime_error{"TileOffsets entry not found in IFD"};
       }
-      { //copy byte counts
-        const auto& entry = ifd.getEntry(Tag::TileByteCounts, "TileByteCounts entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), tileByteCounts);
+      if (auto entry = ifd.get(Tag::TileByteCounts); entry.has_value()) {
+        // Copy byte counts
+        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), tileByteCounts);
+      } else {
+        throw std::runtime_error{"TileByteCounts entry not found in IFD"};
       }
       if (tileOffsets.size() != tileByteCounts.size()) {
-        throw std::runtime_error("Mismatch between number of TileOffsets and TileByteCounts");
+        throw std::runtime_error{"Mismatch between number of TileOffsets and TileByteCounts"};
       }
       const std::streamsize fileSize = streamSize(stream);
       ImageData imageData;
@@ -838,15 +909,15 @@ namespace TiffCraft {
         const uint32_t offset = tileOffsets[i];
         const uint32_t byteCount = tileByteCounts[i];
         if (offset < 8 || byteCount == 0) {
-          throw std::runtime_error("Invalid tile offset or byte count");
+          throw std::runtime_error{"Invalid tile offset or byte count"};
         }
         if (static_cast<uint64_t>(offset) + byteCount >
             static_cast<uint64_t>(fileSize)) {
-          throw std::runtime_error("Tile data extends beyond end of file");
+          throw std::runtime_error{"Tile data extends beyond end of file"};
         }
         if (decodedTotal > kMaxDecodedBytes ||
             byteCount > kMaxDecodedBytes - decodedTotal) {
-          throw std::runtime_error("Tile data exceeds maximum decoded size");
+          throw std::runtime_error{"Tile data exceeds maximum decoded size"};
         }
         decodedTotal += byteCount;
         imageData.emplace_back(byteCount);

@@ -35,7 +35,6 @@
 
 #include <tiffcraft/TiffStdOut.hpp>
 
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <iostream>
@@ -51,30 +50,15 @@ namespace {
 
   // Read the first integer value of an entry without assuming its TIFF type.
   bool firstValue(const TiffImage::IFD& ifd, Tag tag, std::uint32_t& out) {
-    if (!ifd.entries().contains(tag)) {
-      return false;
-    }
-    const auto& entry = ifd.getEntry(tag);
-    switch (entry.type()) {
-      case Type::SHORT: {
-        const auto values = entry.values<std::uint16_t>();
-        if (values.empty()) {
-          return false;
-        }
+    if (ifd.entries().contains(tag))
+    {
+      const auto values = ifd.getEntry(tag).vector<std::uint32_t>();
+      if (!values.empty()) {
         out = values[0];
         return true;
       }
-      case Type::LONG: {
-        const auto values = entry.values<std::uint32_t>();
-        if (values.empty()) {
-          return false;
-        }
-        out = values[0];
-        return true;
-      }
-      default:
-        return false;
     }
+    return false;
   }
 
   std::string firstValueString(const TiffImage::IFD& ifd, Tag tag) {

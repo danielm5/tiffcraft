@@ -193,7 +193,7 @@ namespace {
 
     std::stringstream stream(tiff);
     TiffExporterAny exporter;
-    load(stream, std::ref(exporter), LoadParams{ .ifdIndex = 0 });
+    load(stream, std::ref(exporter), LoadParams{ .ifdIndex = uint16_t{0} });
     if (exporter.image().isEmpty()) {
       std::exit(0); // accepted as an empty image, no crash
     }

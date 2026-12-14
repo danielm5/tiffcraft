@@ -457,42 +457,6 @@ namespace TiffCraft
       const TiffImage::IFD& ifd,
       TiffImage::ImageData imageData) = 0;
 
-    //! \brief Copies the values from a TIFF entry to a destination buffer of
-    //!        the requested type.
-    //! \tparam DstType The destination type to convert the values to.
-    //! \param[in] entry The TIFF entry containing the values.
-    //! \param[out] dst The destination buffer to copy the values to.
-    //! \throw std::runtime_error if the source type is rational and any
-    //!                           denominator is zero.
-    //!
-    //! This function is used to convert the values from a TIFF entry to a
-    //! destination buffer of the requested type. Values are converted from the
-    //! source type to the destination type, possibly loosing precision. The
-    //! destination buffer must be large enough to hold the converted values.
-    //!
-    template <typename DstType>
-    static void copy(const TiffImage::IFD::Entry& entry, DstType* dst)
-    {
-      return dispatchType(entry.type(), [&, entry]<Type type>() {
-        using SrcType = TypeTraits_t<type>;
-        const auto* values = reinterpret_cast<const SrcType*>(entry.values());
-        for (size_t i = 0; i < entry.count(); ++i) {
-          if constexpr (is_rational_v<SrcType>) {
-            if (values[i].denominator == 0) {
-              throw std::runtime_error{
-                "Rational value with zero denominator in TIFF entry"};
-            }
-            const auto numerator = static_cast<DstType>(values[i].numerator);
-            const auto denominator = static_cast<DstType>(values[i].denominator);
-            dst[i] = numerator / denominator;
-          }
-          else {
-            dst[i] = static_cast<DstType>(values[i]);
-          }
-        }
-      });
-    }
-
     //! \brief Gets a TIFF entry from an IFD by tag.
     //! \param[in] ifd The IFD containing the entry.
     //! \param[in] tag The tag to look for.
@@ -540,7 +504,7 @@ namespace TiffCraft
             "Expected " + std::to_string(values.size()) +
             " values for tag " + std::to_string(static_cast<int>(Value::tag))};
         }
-        copy<typename Value::Type>(*entry, values.data());
+        entry->template copyAs<typename Value::Type>(values.data());
         return Value{std::move(values)};
       }
       if constexpr (requires { Value{}; }) {
@@ -564,7 +528,16 @@ namespace TiffCraft
     //!        is provided, or if the source type is rational and any
     //!        denominator is zero.
     template <typename DstType>
-    static std::vector<DstType> getVec(const TiffImage::IFD& ifd, Tag tag,
+    static std::optional<std::vector<DstType>> getVec(
+      const TiffImage::IFD& ifd, Tag tag)
+    {
+      if (auto entry = getEntry(ifd, tag)) {
+        return entry->template vector<DstType>();
+      }
+      return std::nullopt;
+    }
+    template <typename DstType>
+    static std::vector<DstType> getVec2(const TiffImage::IFD& ifd, Tag tag,
       std::optional<std::vector<DstType>> defaultValue = std::nullopt)
     {
       auto entry = getEntry(ifd, tag);
@@ -576,9 +549,7 @@ namespace TiffCraft
         throw std::runtime_error{
           "Tag not found: " + std::to_string(static_cast<int>(tag))};
       }
-      std::vector<DstType> v(entry->count());
-      copy<DstType>(*entry, v.data());
-      return v;
+      return entry->template vector<DstType>();
     }
 
     //! \brief Gets one value from a TIFF entry as an integer.
@@ -598,11 +569,17 @@ namespace TiffCraft
       if (defaultValue.has_value()) {
         defaultValueVec = std::vector<DstType>{ defaultValue.value() };
       }
-      auto v = getVec<DstType>(ifd, tag, defaultValueVec);
-      if (v.size() != 1) {
-        throw std::runtime_error{"Expected a single value for integer tag"};
+      if (auto o = getVec<DstType>(ifd, tag)) {
+        auto& v = o.value();
+        if (v.size() != 1) {
+          throw std::runtime_error{"Expected a single value for integer tag"};
+        }
+        return v[0];
       }
-      return v[0];
+      if (defaultValue.has_value()) {
+        return defaultValue.value();
+      }
+      throw std::runtime_error{"Tag not found: " + std::to_string(static_cast<int>(tag))};
     }
 
     //! \brief Requires that a TIFF entry has a specific value, throwing an
@@ -656,25 +633,6 @@ namespace TiffCraft
     }
 
     template <typename Comp = std::equal_to<>>
-    static int requireBitsPerSample(
-      const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
-    {
-      return require(ifd, Tag::BitsPerSample, std::nullopt, requiredValue, comp);
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static std::vector<int> requireBitsPerSample(
-      const TiffImage::IFD& ifd, const std::vector<int>& requiredValue,
-      Comp&& comp = {})
-    {
-      auto bitsPerSample = getVec<int>(ifd, Tag::BitsPerSample);
-      if (!comp(bitsPerSample, requiredValue)) {
-        throw FormatNotSupportedError("Unsupported bits per sample");
-      }
-      return bitsPerSample;
-    }
-
-    template <typename Comp = std::equal_to<>>
     static int requireFillOrder(
       const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
     {
@@ -704,14 +662,6 @@ namespace TiffCraft
         throw std::runtime_error("ImageLength out of range");
       }
       return height;
-    }
-
-    static std::vector<int> getBitsPerSample(const TiffImage::IFD& ifd)
-    {
-      if (ifd.entries().contains(Tag::BitsPerSample)) {
-        return getVec<int>(ifd, Tag::BitsPerSample);
-      }
-      return { 1 }; // default value if missing
     }
 
     //! \brief Get the rectangle size for the image in the IFD.
@@ -1136,7 +1086,7 @@ namespace TiffCraft
         throw std::runtime_error{"Color map size does not match bits per sample"};
       }
       const size_t numColors = size_t{1} << bitsPerSample;
-      const auto colorMap = getVec<int>(ifd, Tag::ColorMap);
+      const auto colorMap = getVec<int>(ifd, Tag::ColorMap).value();
       if (numColors > colorMap.size() / 3) {
         throw std::runtime_error{"Color map size does not match bits per sample"};
       }
@@ -1208,8 +1158,11 @@ namespace TiffCraft
       TiffImage::ImageData imageData) override
     {
       requireSamplesPerPixel(ifd, 3);
-      requireBitsPerSample(ifd, { 8, 8, 8 });
       requirePhotometricInterpretation(ifd, 6);
+
+      if (get<BitsPerSample>(ifd).allEqual(8) == false) {
+        throw std::runtime_error{"Expected 8 bits per sample for YCbCr image"};
+      }
 
       const auto yCbCrCoefficients = get<YCbCrCoefficients>(ifd);
       const auto referenceBlackWhiteYCbCr = get<ReferenceBlackWhiteYCbCr>(ifd);
@@ -1509,8 +1462,7 @@ namespace TiffCraft
       {
         // Only unsigned-integer samples are supported by the current exporters
         // (TC-16).
-        const auto sampleFormat = ifd.entries().contains(Tag::SampleFormat)
-          ? getVec<int>(ifd, Tag::SampleFormat) : std::vector<int>{};
+        const auto sampleFormat = getVec<int>(ifd, Tag::SampleFormat).value_or(std::vector<int>{});
         if (!sampleFormat.empty() &&
             !std::all_of(sampleFormat.begin(), sampleFormat.end(),
                           [](int v) { return v == 1; })) {
@@ -1535,7 +1487,7 @@ namespace TiffCraft
         }
       } else if (photometricInterpretation == 2) {
         // RGB image types
-        std::vector<int> bitsPerSampleVec = getVec<int>(ifd, Tag::BitsPerSample);
+        std::vector<int> bitsPerSampleVec = getVec<int>(ifd, Tag::BitsPerSample).value();
         if (bitsPerSampleVec.size() > 0
           && std::any_of(bitsPerSampleVec.begin(), bitsPerSampleVec.end(),
             [&](int n) { return n != bitsPerSampleVec.front(); })) {
