@@ -66,6 +66,7 @@
 #include <limits>
 #include <cassert>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <vector>
 #include <span>
@@ -254,35 +255,165 @@ namespace TiffCraft {
     }
   }
 
+  //! \brief Return the number of bytes for a single value of the given TIFF type.
+  //! \param type The TIFF entry type.
+  //! \return The number of bytes for a single value of the given type.
   inline uint32_t typeBytes(Type type) {
     return dispatchType(type, []<Type type>() -> uint32_t {
       return sizeof(TypeTraits_t<type>);
     });
   }
 
-  template <typename SrcType, typename DstType>
-  void copyVector(const std::byte* src, size_t count, std::vector<DstType>& dest) {
-    if constexpr (std::is_convertible_v<SrcType, DstType>) {
-      if constexpr (sizeof(DstType) < sizeof(SrcType)) {
-        throw std::runtime_error{"Destination type size is smaller than source type size"};
-      }
-      else {
-        dest.resize(count);
-        const SrcType* srcPtr = reinterpret_cast<const SrcType*>(src);
-        for (size_t i = 0; i < count; ++i) {
-          dest[i] = static_cast<DstType>(srcPtr[i]);
-        }
-      }
-    } else {
-      throw std::runtime_error{"Source type is not convertible to destination type"};
-    }
+  //! \brief Check if the given C++ type corresponds to the given TIFF type.
+  //! \tparam T The C++ type to check.
+  //! \param type The TIFF entry type.
+  //! \return true if the C++ type corresponds to the TIFF type, false otherwise.
+  template <typename T>
+  bool match(Type type) {
+    return dispatchType(type, []<Type type>() -> bool {
+      return std::is_same_v<T, TypeTraits_t<type>>;
+    });
   }
 
-  template <typename DstType>
-  void copyVector(Type type, const std::byte* src, size_t count, std::vector<DstType>& dest) {
-    dispatchType(type, [&]<Type type>() {
-      copyVector<TypeTraits_t<type>, DstType>(src, count, dest);
+  //! \brief Apply a unary operation to each value in the values array.
+  //! \tparam UnaryOp A callable type that takes a single argument of the
+  //!         appropriate type for the TIFF entry type.
+  //! \param type The TIFF entry type.
+  //! \param src A pointer to the source buffer containing the values.
+  //! \param count The number of values in the source buffer.
+  //! \param op The unary operation to apply to each value.
+  //! \throw std::invalid_argument if the source buffer is nullptr.
+  template <typename DstType, typename UnaryOp>
+  void transform(Type type, const std::byte* src, size_t count, DstType* dst, UnaryOp op) {
+    if (count == 0) {
+      return; // Nothing to copy
+    }
+    if (src == nullptr) {
+      throw std::invalid_argument{"Source buffer cannot be nullptr"};
+    }
+    if (dst == nullptr) {
+      throw std::invalid_argument{"Destination buffer cannot be nullptr"};
+    }
+    return dispatchType(type, [&]<Type type>() {
+      using SrcType = TypeTraits_t<type>;
+      if constexpr (std::is_same_v<SrcType, void>) {
+        throw std::logic_error{"Cannot transform values of type void"};
+      }
+      else {
+        static_assert(std::is_invocable_r_v<DstType, UnaryOp, SrcType>,
+          "UnaryOp must be callable with SrcType and return DstType");
+        std::span<const SrcType> values{reinterpret_cast<const SrcType*>(src), count};
+        std::ranges::transform(values, dst, op);
+      }
     });
+  }
+
+  //! \brief Copy values from a buffer of a given TIFF type to one of possibly
+  //!        a different type.
+  //! \tparam DstType The destination type to convert the values to.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \param[out] dst The destination buffer for the copied values.
+  //!                 Must be large enough to hold all values.
+  //! \throw std::invalid_argument
+  //!        if any of the source buffer or the destination buffer is nullptr.
+  //! \throw std::runtime_error
+  //!        if the source type is rational and any denominator is zero.
+  //! \throw std::logic_error
+  //!        if the source type is not convertible to the destination type.
+  //!
+  //! The function copies values from a source buffer to a destination buffer,
+  //! converting them to the specified destination type if necessary.
+  template <typename DstType>
+  void copyAs(Type type, const std::byte* src, size_t count, DstType* dst)
+  {
+    transform(type, src, count, dst, [](const auto& value) -> DstType {
+      using SrcType = std::decay_t<decltype(value)>;
+      if constexpr (std::is_convertible_v<SrcType, DstType>) {
+        return static_cast<DstType>(value);
+      }
+      else if constexpr (std::is_same_v<SrcType, Rational>
+                  || std::is_same_v<SrcType, SRational>) {
+        if (value.denominator == 0) {
+          throw std::runtime_error{"Rational value with zero denominator"};
+        }
+        const auto numerator = static_cast<DstType>(value.numerator);
+        const auto denominator = static_cast<DstType>(value.denominator);
+        return numerator / denominator;
+      }
+      else {
+        throw std::logic_error{"Source type is not convertible to destination type"};
+      }
+    });
+  }
+
+  //! \brief Copy values from a buffer of a given TIFF type to a vector of possibly
+  //!        a different type.
+  //! \tparam DstType The destination type to convert the values to.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \param[out] dst The destination vector for the copied values.
+  //! \throw std::invalid_argument
+  //!        if any of the source buffer or the destination vector is nullptr.
+  //! \throw std::runtime_error
+  //!        if the source type is rational and any denominator is zero.
+  //! \throw std::logic_error
+  //!        if the source type is not convertible to the destination type.
+  //!
+  //! The function copies values from a source buffer to a destination vector,
+  //! converting them to the specified destination type if necessary.
+  template <typename DstType>
+  void copyAs(Type type, const std::byte* src, size_t count, std::vector<DstType>& dst)
+  {
+    dst.resize(count);
+    copyAs(type, src, count, dst.data());
+  }
+
+  //! \brief Convert a buffer of a given TIFF type to a vector of possibly
+  //!        a different type.
+  //! \tparam DstType The destination type to convert the values to.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \return A vector of the converted values.
+  //! \throw std::invalid_argument
+  //!        if the source buffer is nullptr.
+  //! \throw std::runtime_error
+  //!        if the source type is rational and any denominator is zero.
+  //! \throw std::logic_error
+  //!        if the source type is not convertible to the destination type.
+  template <typename DstType>
+  std::vector<DstType> toVector(Type type, const std::byte* src, size_t count)
+  {
+    std::vector<DstType> dst;
+    copyAs(type, src, count, dst);
+    return dst;
+  }
+
+  //! \brief Create a std::span from a buffer of a given TIFF type.
+  //! \tparam DstType The destination type for the span.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \return A std::span of the source values.
+  //! \throw std::invalid_argument
+  //!        if the source buffer is nullptr and count is greater than zero.
+  template <typename DstType>
+  std::span<const DstType> makeSpan(Type type, const std::byte* src, size_t count)
+  {
+    if (!match<DstType>(type)) {
+      throw std::runtime_error{"Type mismatch for values span"};
+    }
+    if (count == 0) {
+      return std::span<const DstType>{}; // Return an empty span
+    }
+    if (src == nullptr) {
+      throw std::invalid_argument{
+        "Source buffer cannot be nullptr when count is greater than zero"};
+    }
+    return std::span<const DstType>{reinterpret_cast<const DstType*>(src), count};
   }
 
   // Utility functions for byte order conversion
@@ -604,14 +735,20 @@ namespace TiffCraft {
 
         template <typename T>
         std::span<const T> values() const {
-          if (sizeof(T) != TiffCraft::typeBytes(type_)) {
-            throw std::runtime_error("Invalid type size for values span");
-          }
           if (values_.size() % sizeof(T) != 0) {
-            throw std::runtime_error("Invalid value buffer size for entry type");
+            throw std::runtime_error{"Invalid value buffer size for entry type"};
           }
-          return std::span<const T>(
-            reinterpret_cast<const T*>(values_.data()), values_.size() / sizeof(T));
+          return makeSpan<T>(type_, values_.data(), count_);
+        }
+
+        template <typename DstType>
+        std::vector<DstType> vector() const {
+          return TiffCraft::toVector<DstType>(type_, values_.data(), count_);
+        }
+
+        template <typename DstType>
+        void copyAs(DstType* dst) const {
+          TiffCraft::copyAs<DstType>(type_, values_.data(), count_, dst);
         }
 
         uint32_t bytes() const { return count() * TiffCraft::typeBytes(type_); }
@@ -668,64 +805,6 @@ namespace TiffCraft {
           }
 
           return entry;
-        }
-
-        //! \brief Copy and convert the values in this entry to a buffer of
-        //!        the requested type.
-        //! \tparam DstType The destination type to convert the values to.
-        //! \param[out] dst The destination buffer for the converted values.
-        //!                 Must be large enough to hold all values.
-        //! \throw std::invalid_argument if the destination buffer is nullptr.
-        //! \throw std::runtime_error if the source type is rational and any
-        //!                           denominator is zero.
-        //!
-        //! This function is used to convert the values array to a buffer of any
-        //! type. Values are converted from the source type to the destination
-        //! type, possibly losing precision.
-        template <typename DstType>
-        void copyAs(DstType* dst) const
-        {
-          if (dst == nullptr) {
-            throw std::invalid_argument{"Destination buffer cannot be null"};
-          }
-          if (count() == 0) {
-            return; // Nothing to copy
-          }
-          return dispatchType(type(), [&, this]<Type type>() {
-            using SrcType = TypeTraits_t<type>;
-            const auto* src = reinterpret_cast<const SrcType*>(values());
-            for (size_t i = 0; i < count(); ++i) {
-              if constexpr (is_rational_v<SrcType>) {
-                if (src[i].denominator == 0) {
-                  throw std::runtime_error{
-                    "Rational value with zero denominator in TIFF entry"};
-                }
-                const auto numerator = static_cast<DstType>(src[i].numerator);
-                const auto denominator = static_cast<DstType>(src[i].denominator);
-                dst[i] = numerator / denominator;
-              }
-              else {
-                dst[i] = static_cast<DstType>(src[i]);
-              }
-            }
-          });
-        }
-
-        //! \brief Copy and convert the values in this entry to a vector of
-        //!        the requested type.
-        //! \tparam DstType The destination type to convert the values to.
-        //! \return A vector containing the values from the TIFF entry.
-        //! \throw std::runtime_error if the source type is rational and any
-        //!                           denominator is zero.
-        template <typename DstType>
-        std::vector<DstType> vector() const {
-          if (count() == 0) {
-            // Return an empty vector if there are no values to copy
-            return {};
-          }
-          std::vector<DstType> v(count());
-          copyAs<DstType>(v.data());
-          return v;
         }
 
         bool operator==(const Entry& other) const {
@@ -848,13 +927,13 @@ namespace TiffCraft {
       std::vector<uint32_t> stripOffsets, stripByteCounts;
       if (auto entry = ifd.get(Tag::StripOffsets); entry.has_value()) {
         // Copy offsets
-        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), stripOffsets);
+        stripOffsets = entry->vector<uint32_t>();
       } else {
         throw std::runtime_error{"StripOffsets entry not found in IFD"};
       }
       if (auto entry = ifd.get(Tag::StripByteCounts); entry.has_value()) {
         // Copy byte counts
-        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), stripByteCounts);
+        stripByteCounts = entry->vector<uint32_t>();
       } else {
         throw std::runtime_error{"StripByteCounts entry not found in IFD"};
       }
@@ -889,13 +968,13 @@ namespace TiffCraft {
       std::vector<uint32_t> tileOffsets, tileByteCounts;
       if (auto entry = ifd.get(Tag::TileOffsets); entry.has_value()) {
         // Copy offsets
-        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), tileOffsets);
+        tileOffsets = entry->vector<uint32_t>();
       } else {
         throw std::runtime_error{"TileOffsets entry not found in IFD"};
       }
       if (auto entry = ifd.get(Tag::TileByteCounts); entry.has_value()) {
         // Copy byte counts
-        copyVector<uint32_t>(entry->type(), entry->values(), entry->count(), tileByteCounts);
+        tileByteCounts = entry->vector<uint32_t>();
       } else {
         throw std::runtime_error{"TileByteCounts entry not found in IFD"};
       }

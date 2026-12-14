@@ -492,8 +492,7 @@ namespace TiffCraft
     template <typename Value>
     static Value get(const TiffImage::IFD& ifd)
     {
-      auto entry = getEntry(ifd, Value::tag);
-      if (entry.has_value()) {
+      if (auto entry = getEntry(ifd, Value::tag)) {
         // Tag found, copy the values to the value object
         typename Value::Container values;
         if constexpr (requires { values.resize(entry->count()); }) {
