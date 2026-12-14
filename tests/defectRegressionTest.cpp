@@ -290,7 +290,7 @@ TEST_CASE("TC-09: chunky 4x1 subsampling maps the last partial block correctly")
 
   const std::uint8_t expected[] = { 10, 20, 30, 40, 50, 60 };
   const auto* pixels = image.dataPtr<std::uint8_t>();
-  for (int x = 0; x < image.width; ++x) {
+  for (size_t x = 0; x < image.width; ++x) {
     const auto* pixel = pixels + x * image.colStride;
     INFO("pixel " << x);
     CHECK(static_cast<int>(pixel[0 * image.chanStride]) == expected[x]);
