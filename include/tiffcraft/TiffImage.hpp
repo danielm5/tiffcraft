@@ -533,7 +533,7 @@ namespace TiffCraft {
     std::istream& stream, std::streampos pos,
     std::byte* buffer, std::size_t size) {
     if (!stream) {
-      throw std::runtime_error("Stream is not valid for reading");
+      throw std::runtime_error{"Stream is not valid for reading"};
     }
     struct SeekGuard {
       std::istream& stream;
@@ -552,11 +552,11 @@ namespace TiffCraft {
       }
     } seekGuard(stream, pos);
     if (!stream) {
-      throw std::runtime_error("Failed to seek to position in stream");
+      throw std::runtime_error{"Failed to seek to position in stream"};
     }
     stream.read(reinterpret_cast<char*>(buffer), static_cast<std::streamsize>(size));
     if (!stream || static_cast<std::size_t>(stream.gcount()) != size) {
-      throw std::runtime_error("Failed to read the requested number of bytes from the stream");
+      throw std::runtime_error{"Failed to read the requested number of bytes from the stream"};
     }
     return stream;
   }
@@ -564,7 +564,7 @@ namespace TiffCraft {
   template <typename T>
   std::ostream& writeValue(std::ostream& stream, T value, bool mustSwap = false) {
     if (!stream) {
-      throw std::runtime_error("Stream is not valid for writing");
+      throw std::runtime_error{"Stream is not valid for writing"};
     }
     if (mustSwap) {
       value = swap(value);
@@ -959,14 +959,6 @@ namespace TiffCraft {
       return image;
     }
 
-    static std::streamsize streamSize(std::istream& stream) {
-      const std::streampos pos = stream.tellg();
-      stream.seekg(0, std::ios_base::end);
-      const std::streamsize size = stream.tellg();
-      stream.seekg(pos);
-      return size;
-    }
-
     static ImageData readImageStrips(std::istream& stream, const IFD& ifd) {
       std::vector<uint32_t> stripOffsets, stripByteCounts;
       if (auto entry = ifd.get(Tag::StripOffsets); entry.has_value()) {
@@ -984,20 +976,13 @@ namespace TiffCraft {
       if (stripOffsets.size() != stripByteCounts.size()) {
         throw std::runtime_error{"Mismatch between number of StripOffsets and StripByteCounts"};
       }
-      const std::streamsize fileSize = streamSize(stream);
       ImageData imageData;
-      size_t decodedTotal = 0;
       for (size_t i = 0; i < stripOffsets.size(); ++i) {
         const uint32_t offset = stripOffsets[i];
         const uint32_t byteCount = stripByteCounts[i];
         if (offset < 8 || byteCount == 0) {
           throw std::runtime_error{"Invalid strip offset or byte count"};
         }
-        if (static_cast<uint64_t>(offset) + byteCount >
-            static_cast<uint64_t>(fileSize)) {
-          throw std::runtime_error{"Strip data extends beyond end of file"};
-        }
-        decodedTotal += byteCount;
         imageData.emplace_back(byteCount);
         readAt(stream, offset, imageData.back().data(), byteCount);
       }
@@ -1021,20 +1006,13 @@ namespace TiffCraft {
       if (tileOffsets.size() != tileByteCounts.size()) {
         throw std::runtime_error{"Mismatch between number of TileOffsets and TileByteCounts"};
       }
-      const std::streamsize fileSize = streamSize(stream);
       ImageData imageData;
-      size_t decodedTotal = 0;
       for (size_t i = 0; i < tileOffsets.size(); ++i) {
         const uint32_t offset = tileOffsets[i];
         const uint32_t byteCount = tileByteCounts[i];
         if (offset < 8 || byteCount == 0) {
           throw std::runtime_error{"Invalid tile offset or byte count"};
         }
-        if (static_cast<uint64_t>(offset) + byteCount >
-            static_cast<uint64_t>(fileSize)) {
-          throw std::runtime_error{"Tile data extends beyond end of file"};
-        }
-        decodedTotal += byteCount;
         imageData.emplace_back(byteCount);
         readAt(stream, offset, imageData.back().data(), byteCount);
       }
