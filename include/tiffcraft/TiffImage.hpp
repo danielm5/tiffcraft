@@ -59,6 +59,7 @@
 #include <type_traits>
 #include <functional>
 #include <stdexcept>
+#include <algorithm>
 #include <optional>
 #include <cstdint>
 #include <cstring>
@@ -76,25 +77,6 @@
 
 #if __cpp_lib_byteswap >= 201806L
 # include <bit> // C++23 byteswap
-namespace TiffCraft::compat {
-  template <typename T>
-  T byteswap(T value) {
-    return std::byteswap(value);
-  }
-}
-#else
-# include <algorithm>
-namespace TiffCraft::compat {
-  template <typename T>
-  T byteswap(T value) {
-    static_assert(std::is_trivially_copyable_v<T>, "Type must be trivially copyable");
-    T result;
-    std::reverse_copy(reinterpret_cast<const char*>(&value),
-                      reinterpret_cast<const char*>(&value) + sizeof(T),
-                      reinterpret_cast<char*>(&result));
-    return result;
-  }
-}
 #endif
 
 namespace TiffCraft {
@@ -329,7 +311,7 @@ namespace TiffCraft {
         return static_cast<DstType>(value);
       }
       else if constexpr (std::is_same_v<SrcType, Rational>
-                  || std::is_same_v<SrcType, SRational>) {
+                      || std::is_same_v<SrcType, SRational>) {
         if (value.denominator == 0) {
           throw std::runtime_error{"Rational value with zero denominator"};
         }
@@ -411,10 +393,77 @@ namespace TiffCraft {
     return std::span<const DstType>{reinterpret_cast<const DstType*>(src), count};
   }
 
+  //! \brief Safely cast a value from one type to another, throwing an exception
+  //!        if the value cannot be represented in the destination type.
+  //! \tparam To The destination type.
+  //! \tparam From The source type.
+  //! \param[in] value The value to cast.
+  //! \return The value cast to the destination type.
+  //! \throw std::overflow_error if the value cannot be represented in the
+  //!        destination type.
+  template <typename To, typename From>
+  To checkedCast(From value) {
+    using Limits = std::numeric_limits<To>;
+    if constexpr (std::is_integral_v<From> && std::is_integral_v<To>) {
+      if (value < static_cast<From>(Limits::lowest()) ||
+          value > static_cast<From>(Limits::max())) {
+        throw std::overflow_error{"integer overflow"};
+      }
+    }
+    return static_cast<To>(value);
+  }
+
+  //! \brief Safely add two integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return The sum of a and b.
+  //! \throw std::overflow_error if the addition would overflow.
+  template <typename T>
+  T checkedAdd(T a, T b) {
+    if (b > 0 ? a > std::numeric_limits<T>::max() - b
+              : a < std::numeric_limits<T>::lowest() - b) {
+      throw std::overflow_error{"integer overflow"};
+    }
+    return a + b;
+  }
+
+  //! \brief Safely multiply two integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return The product of a and b.
+  //! \throw std::overflow_error if the multiplication would overflow.
+  template <typename T>
+  T checkedMul(T a, T b) {
+    if (a != 0 && b > std::numeric_limits<T>::max() / a) {
+      throw std::overflow_error{"integer overflow"};
+    }
+    return a * b;
+  }
+
   // Utility functions for byte order conversion
+
+  //! \brief Swap the byte order of a value of any trivially copyable type.
+  //! \tparam T The type of the value to swap.
+  //! \param[in] value The value to swap.
+  //! \return The value with its byte order swapped.
+  template <typename T>
+  T byteswap(T value) {
+#if __cpp_lib_byteswap >= 201806L
+      return std::byteswap(value);
+#else
+    static_assert(std::is_trivially_copyable_v<T>, "Type must be trivially copyable");
+    T result;
+    std::reverse_copy(reinterpret_cast<const char*>(&value),
+                      reinterpret_cast<const char*>(&value) + sizeof(T),
+                      reinterpret_cast<char*>(&result));
+    return result;
+#endif
+  }
+
   template <typename T>
   inline T swap(T val) {
-    using namespace compat;
     if constexpr (std::is_same_v<T, Rational> || std::is_same_v<T, SRational>) {
       return { byteswap(val.numerator), byteswap(val.denominator) };
     } else if constexpr (std::is_same_v<T, float>) {
@@ -746,7 +795,14 @@ namespace TiffCraft {
           TiffCraft::copyAs<DstType>(type_, values_.data(), count_, dst);
         }
 
-        uint32_t bytes() const { return count() * TiffCraft::typeBytes(type_); }
+        //! \brief Return the total number of bytes occupied by the values of
+        //!        this entry.
+        //! \return Number of bytes occupied by the values of this entry.
+        //! \throw std::overflow_error
+        //!        if the multiplication of count and type size
+        size_t bytes() const {
+          return checkedMul<size_t>(count(), TiffCraft::typeBytes(type_));
+        }
 
         static Entry read(std::istream& stream, bool mustSwap = false) {
           Entry entry;
@@ -754,14 +810,7 @@ namespace TiffCraft {
           entry.type_ = static_cast<Type>(readValue<uint16_t>(stream, mustSwap));
           entry.count_ = readValue<uint32_t>(stream, mustSwap);
 
-          // Read the value, computing the byte count with an overflow check so
-          // a hostile count cannot wrap the allocation (TC-01).
-          const uint64_t rawSize =
-            static_cast<uint64_t>(entry.count_) * TiffCraft::typeBytes(entry.type_);
-          if (rawSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
-            throw std::runtime_error("Entry byte count overflows size_t");
-          }
-          const size_t valueSize = static_cast<size_t>(rawSize);
+          const size_t valueSize = entry.bytes();
           entry.values_.resize(valueSize);
           if (valueSize <= sizeof(uint32_t)) {
             // Value fits in 4 bytes, read directly
