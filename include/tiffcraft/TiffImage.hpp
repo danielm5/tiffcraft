@@ -75,10 +75,6 @@
 #include <set>
 #include <bit>
 
-#if __cpp_lib_byteswap >= 201806L
-# include <bit> // C++23 byteswap
-#endif
-
 namespace TiffCraft {
 
   // TiffCraft version
@@ -402,13 +398,12 @@ namespace TiffCraft {
   //! \throw std::overflow_error if the value cannot be represented in the
   //!        destination type.
   template <typename To, typename From>
+  requires std::is_integral_v<From> && std::is_integral_v<To>
   To checkedCast(From value) {
     using Limits = std::numeric_limits<To>;
-    if constexpr (std::is_integral_v<From> && std::is_integral_v<To>) {
-      if (value < static_cast<From>(Limits::lowest()) ||
-          value > static_cast<From>(Limits::max())) {
-        throw std::overflow_error{"integer overflow"};
-      }
+    if (value < static_cast<From>(Limits::lowest()) ||
+        value > static_cast<From>(Limits::max())) {
+      throw std::overflow_error{"integer overflow"};
     }
     return static_cast<To>(value);
   }
@@ -621,33 +616,6 @@ namespace TiffCraft {
     size_t height = 0;
   };
 
-  //! \brief Applies a cast and checks the destination type can hold the value
-  //!        of the source type.
-  //! \tparam Dst The destination type.
-  //! \tparam Src The source type.
-  //! \param value The value to cast.
-  //! \return The value cast to the destination type.
-  //! \throws std::runtime_error if the value cannot be represented in the
-  //!         destination type.
-  template <typename Dst, typename Src>
-  Dst narrow_cast(Src value) {
-    Dst result = static_cast<Dst>(value);
-    if (static_cast<Src>(result) != value) {
-      throw std::runtime_error("narrow_cast: value out of range");
-    }
-    return result;
-  }
-
-  //! \brief Converts a value to an int, checking for overflow.
-  //! \tparam Src The source type.
-  //! \param value The value to convert.
-  //! \return The value converted to an int.
-  //! \throws std::runtime_error if the value cannot be represented as an int.
-  template <typename Src>
-  int toInt(Src value) {
-    return narrow_cast<int>(value);
-  }
-
   //! \brief Round up the division of two integers.
   //! \tparam T An integer type.
   //! \param value The numerator.
@@ -656,7 +624,11 @@ namespace TiffCraft {
   template <typename T, typename U>
   requires std::is_integral_v<T> && std::is_integral_v<U>
   constexpr inline T roundUpDiv(T value, U divisor) {
-    return (value + static_cast<T>(divisor) - T{1}) / static_cast<T>(divisor);
+    const auto divisorValue = checkedCast<T>(divisor);
+    if (divisorValue == T{0}) {
+      throw std::invalid_argument{"Division by zero in roundUpDiv"};
+    }
+    return (value + checkedCast<T>(divisor) - T{1}) / checkedCast<T>(divisor);
   }
 
   class TiffImage {

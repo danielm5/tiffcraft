@@ -134,6 +134,11 @@ Image convertImageTo8Bits(Image image)
   return image8;
 }
 
+template <typename T>
+inline int toInt(T value) {
+  return TiffCraft::checkedCast<int>(value);
+}
+
 void saveImage(const std::string& filename, const Image& image)
 {
   // only png is supported for now

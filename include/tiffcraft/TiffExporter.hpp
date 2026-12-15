@@ -69,6 +69,7 @@ namespace TiffCraft
   struct Vec2 { T x, y; };
 
   using Vec2i = Vec2<int>;
+  using Size2 = Vec2<size_t>;
 
   //! \brief Image data structure to hold pixel data and metadata.
   //!
@@ -1256,7 +1257,7 @@ namespace TiffCraft
       if (isPlanar)
       {
         auto makeYCbCr =
-          [&](const std::byte** rows, const Vec2i* indices,
+          [&](const std::byte** rows, const Size2* indices,
               [[maybe_unused]] size_t w, [[maybe_unused]] size_t h) -> YCbCr {
             return {
               *reinterpret_cast<const uint8_t*>(rows[0] + indices[0].x),
@@ -1281,7 +1282,7 @@ namespace TiffCraft
         const size_t cbOffset = blockSize - 2;
         const size_t crOffset = blockSize - 1;
         auto makeYCbCr =
-          [&](const std::byte** rows, const Vec2i* indices, size_t w, size_t h) -> YCbCr {
+          [&](const std::byte** rows, const Size2* indices, size_t w, size_t h) -> YCbCr {
             const std::byte* block = rows[0] + indices[0].x * blockSize;
             const size_t row = h % subsampleY, col = w % subsampleX;
             return {
@@ -1411,27 +1412,27 @@ namespace TiffCraft
       const LUT lut = computeConversionTables_(luma, refBlackWhite);
 
       std::vector<const std::byte*> srcPlanes( srcImages.size() );
-      std::vector<Vec2i> subsample( srcImages.size() );
+      std::vector<Size2> subsample( srcImages.size() );
       for (size_t i = 0; i < srcImages.size(); ++i) {
         srcPlanes[i] = srcImages[i].dataPtr<std::byte>();
-        subsample[i] = { toInt(roundUpDiv(dstImage.width, srcImages[i].width)),
-                         toInt(roundUpDiv(dstImage.height, srcImages[i].height)) };
+        subsample[i] = { roundUpDiv(dstImage.width, srcImages[i].width),
+                         roundUpDiv(dstImage.height, srcImages[i].height) };
       }
 
       std::vector<const std::byte*> srcRows( srcPlanes.size() );
-      std::vector<Vec2i> index( srcPlanes.size() );
+      std::vector<Size2> index( srcPlanes.size() );
 
       std::byte* pixels = dstImage.dataPtr<std::byte>();
       for (size_t h = 0; h < dstImage.height; ++h) {
         for (size_t i = 0; i < srcImages.size(); ++i) {
-          const int hi = static_cast<int>(h) / subsample[i].y;
+          const size_t hi = h / subsample[i].y;
           srcRows[i] = srcPlanes[i] + hi * srcImages[i].rowStride;
           index[i].y = hi;
         }
         std::byte* row = pixels + h * dstImage.rowStride;
         for (size_t w = 0; w < dstImage.width; ++w) {
           for (size_t i = 0; i < srcImages.size(); ++i) {
-            index[i].x = static_cast<int>(w) / subsample[i].x;
+            index[i].x = w / subsample[i].x;
           }
           const Rgb8 rgb = lut.toRGB(makeYCbCr(srcRows.data(), index.data(), w, h));
           std::byte* pixelPtr = row + w * dstImage.colStride;
