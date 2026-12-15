@@ -268,9 +268,8 @@ namespace TiffCraft {
       }
       return result;
     } else {
-      using Limits = std::numeric_limits<To>;
-      if (value < static_cast<From>(Limits::lowest()) ||
-          value > static_cast<From>(Limits::max())) {
+      if (std::cmp_less(value, std::numeric_limits<To>::lowest()) ||
+          std::cmp_greater(value, std::numeric_limits<To>::max())) {
         throw std::overflow_error{"integer overflow"};
       }
       return static_cast<To>(value);
