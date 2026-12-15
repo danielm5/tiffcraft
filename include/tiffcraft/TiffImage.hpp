@@ -361,7 +361,7 @@ namespace TiffCraft {
     transform(type, src, count, dst, [](const auto& value) -> DstType {
       using SrcType = std::decay_t<decltype(value)>;
       if constexpr (std::is_convertible_v<SrcType, DstType>) {
-        return static_cast<DstType>(value);
+        return static_cast<DstType>(value); // Not checked!
       }
       else if constexpr (std::is_same_v<SrcType, Rational>
                       || std::is_same_v<SrcType, SRational>) {
