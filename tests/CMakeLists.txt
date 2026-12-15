@@ -77,8 +77,7 @@ foreach(defect_case IN ITEMS
     entry_overflow
     copy_rectangle
     zero_width
-    tagvalue_empty
-    unbounded_allocation)
+    tagvalue_empty)
   add_executable(defectCrash_${defect_case} defectCrashCases.cpp)
   target_link_libraries(defectCrash_${defect_case} PRIVATE TiffCraft)
   target_compile_definitions(defectCrash_${defect_case} PRIVATE

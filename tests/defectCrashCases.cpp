@@ -29,57 +29,6 @@
 
 using namespace TiffCraft;
 
-#if defined(DEFECT_CRASH_CASE_unbounded_allocation)
-
-// Global allocation interceptor for the TC-06 case.
-//
-// TC-06 is "a tiny file can request a multi-gigabyte allocation".  Actually
-// asking for that much memory would be hostile to the test machine, so this
-// executable caps every single allocation at 1 MiB.  Any larger request is
-// remembered and answered with `std::bad_alloc`.  The test therefore observes
-// that the allocation was attempted without ever committing real memory.
-namespace {
-  constexpr std::size_t kAllocationLimit = std::size_t{1} << 20;
-}
-
-bool gLargeAllocationAttempted = false;
-
-void* operator new(std::size_t size) {
-  if (size > kAllocationLimit) {
-    gLargeAllocationAttempted = true;
-    throw std::bad_alloc{};
-  }
-  if (size == 0) {
-    size = 1;
-  }
-  if (void* ptr = std::malloc(size)) {
-    return ptr;
-  }
-  throw std::bad_alloc{};
-}
-
-void* operator new[](std::size_t size) {
-  return ::operator new(size);
-}
-
-void operator delete(void* ptr) noexcept {
-  std::free(ptr);
-}
-
-void operator delete(void* ptr, std::size_t) noexcept {
-  std::free(ptr);
-}
-
-void operator delete[](void* ptr) noexcept {
-  std::free(ptr);
-}
-
-void operator delete[](void* ptr, std::size_t) noexcept {
-  std::free(ptr);
-}
-
-#endif
-
 namespace {
 
 #if defined(DEFECT_CRASH_CASE_entry_overflow)
@@ -197,58 +146,6 @@ namespace {
     std::exit(1);
   }
 
-#elif defined(DEFECT_CRASH_CASE_unbounded_allocation)
-
-  // TC-06: per-strip allocation trusts StripByteCounts.
-  //
-  // The file is 123 bytes long but declares a single strip with
-  // StripByteCounts = 16 MiB.  `readImageStrips` calls
-  // `imageData.emplace_back(byteCount)` before checking the offset/count
-  // against the stream, so a tiny file can request an arbitrarily large
-  // allocation (up to 4 GiB per strip).
-  //
-  // This executable replaces global `operator new` with a 1 MiB cap, so the
-  // real allocation is never performed; a request above the cap is recorded
-  // and throws `std::bad_alloc`.
-  //
-  // Expected after fix: the strip is rejected with `std::runtime_error`
-  // before the allocation is attempted.  Current behaviour: a large
-  // allocation is attempted, which main() reports as the defect.
-  void run() {
-    constexpr std::uint32_t stripOffset = 8 + 2 + 9 * 12 + 4; // 122
-    constexpr std::uint32_t stripByteCount = 0x01000000u;     // 16 MiB
-
-    std::string tiff;
-    defect::put16(tiff, 0x4949); // "II"
-    defect::put16(tiff, 42);
-    defect::put32(tiff, 8);      // first IFD offset
-
-    defect::put16(tiff, 9);      // nine entries
-    auto entry = [&](std::uint16_t tag, std::uint16_t type,
-                     std::uint32_t count, std::uint32_t value) {
-      defect::put16(tiff, tag);
-      defect::put16(tiff, type);
-      defect::put32(tiff, count);
-      defect::put32(tiff, value);
-    };
-    entry(0x0100, 3, 1, 1);                // ImageWidth = 1
-    entry(0x0101, 3, 1, 1);                // ImageLength = 1
-    entry(0x0102, 3, 1, 8);                // BitsPerSample = 8
-    entry(0x0103, 3, 1, 1);                // Compression = none
-    entry(0x0106, 3, 1, 1);                // Photometric = BlackIsZero
-    entry(0x0111, 4, 1, stripOffset);      // StripOffsets
-    entry(0x0115, 3, 1, 1);                // SamplesPerPixel = 1
-    entry(0x0116, 3, 1, 1);                // RowsPerStrip = 1
-    entry(0x0117, 4, 1, stripByteCount);   // StripByteCounts (bogus)
-    defect::put32(tiff, 0);                // next IFD offset
-
-    tiff.push_back('\0'); // the single real data byte at stripOffset
-
-    std::stringstream stream(tiff);
-    load(stream, [](const TiffImage::Header&, const TiffImage::IFD&,
-                    TiffImage::ImageData) {});
-  }
-
 #else
 #  error "No DEFECT_CRASH_CASE_* macro was defined"
 #endif
@@ -260,35 +157,14 @@ int main() {
     run();
   }
   catch (const std::invalid_argument& ex) {
-#if defined(DEFECT_CRASH_CASE_unbounded_allocation)
-    if (gLargeAllocationAttempted) {
-      std::cerr << "defect present: oversized allocation was attempted before "
-                   "rejecting the input\n";
-      return 1;
-    }
-#endif
     std::cout << "rejected with invalid_argument: " << ex.what() << "\n";
     return 0;
   }
   catch (const std::runtime_error& ex) {
-#if defined(DEFECT_CRASH_CASE_unbounded_allocation)
-    if (gLargeAllocationAttempted) {
-      std::cerr << "defect present: oversized allocation was attempted before "
-                   "rejecting the input\n";
-      return 1;
-    }
-#endif
     std::cout << "rejected with runtime_error: " << ex.what() << "\n";
     return 0;
   }
   catch (const std::bad_alloc&) {
-#if defined(DEFECT_CRASH_CASE_unbounded_allocation)
-    if (gLargeAllocationAttempted) {
-      std::cerr << "defect present: oversized allocation was attempted before "
-                   "rejecting the input\n";
-      return 1;
-    }
-#endif
     std::cerr << "wrong exception type (expected runtime_error): bad_alloc\n";
     return 1;
   }

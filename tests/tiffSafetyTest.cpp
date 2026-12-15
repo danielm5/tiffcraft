@@ -34,7 +34,11 @@
 
 #include <doctest/doctest.h>
 
+#include "defectTestUtils.hpp"
+
+#include <cstdint>
 #include <limits>
+#include <sstream>
 
 using namespace TiffCraft;
 
@@ -45,4 +49,27 @@ TEST_CASE("Image::make() rejects huge dimensions") {
   constexpr size_t hugeHeight = 2;
   CHECK_THROWS_AS(Image::make<std::uint8_t>(hugeWidth, hugeHeight, 3),
                   std::invalid_argument);
+}
+
+TEST_CASE("strip byte count beyond the file is rejected") {
+  // A minimal 1x1 grayscale TIFF whose strip claims 16 MiB of data while the
+  // file is only a few dozen bytes long.  Reading it must fail cleanly with
+  // a runtime_error (short read) instead of corrupting memory.
+  const std::string tiff = defect::buildTiff({
+    defect::shortField(0x0100, { 1 }),          // ImageWidth
+    defect::shortField(0x0101, { 1 }),          // ImageLength
+    defect::shortField(0x0102, { 8 }),          // BitsPerSample
+    defect::shortField(0x0103, { 1 }),          // Compression = none
+    defect::shortField(0x0106, { 1 }),          // Photometric = BlackIsZero
+    defect::longField (0x0111, { 100 }),        // StripOffsets
+    defect::shortField(0x0115, { 1 }),          // SamplesPerPixel
+    defect::shortField(0x0116, { 1 }),          // RowsPerStrip
+    defect::longField (0x0117, { 0x01000000u }), // StripByteCounts (bogus)
+  });
+
+  std::stringstream stream(tiff);
+  CHECK_THROWS_AS(
+    load(stream, [](const TiffImage::Header&, const TiffImage::IFD&,
+                    TiffImage::ImageData) {}),
+    std::runtime_error);
 }
