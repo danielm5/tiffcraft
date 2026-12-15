@@ -9,9 +9,11 @@
 //
 // Contract used by every case: after the defect is fixed the operation must
 // reject the input with `std::runtime_error` (or, where noted, with
-// `std::invalid_argument`).  The process then exits 0.  If the operation
-// completes without rejecting the input the process exits 1.  If it crashes,
-// the test runner records the crash as a failure.
+// `std::invalid_argument`), or handle it correctly.  `run()` returns true
+// when the input was handled correctly (rejected or accepted) and false when
+// the defect is still present (the operation completed without rejecting).
+// The process then exits 0 or 1 accordingly.  If it crashes, the test runner
+// records the crash as a failure.
 //
 // Which case is built is selected with one of the DEFECT_CRASH_CASE_* macros.
 
@@ -20,7 +22,6 @@
 #include "defectTestUtils.hpp"
 
 #include <cstdint>
-#include <cstdlib>
 #include <iostream>
 #include <new>
 #include <sstream>
@@ -42,7 +43,7 @@ namespace {
   // Expected after fix: Entry::read detects the overflow and throws
   // std::runtime_error.  Current behaviour: out-of-bounds read/write in
   // swapArray.
-  void run() {
+  bool run() {
     std::string tiff;
     defect::put16(tiff, 0x4949); // "II"
     defect::put16(tiff, 42);
@@ -62,6 +63,7 @@ namespace {
     std::stringstream stream(tiff);
     const TiffImage image = TiffImage::read(stream);
     (void)image;
+    return false; // defect present: completed without rejecting
   }
 
 #elif defined(DEFECT_CRASH_CASE_copy_rectangle)
@@ -74,7 +76,7 @@ namespace {
   // Expected after fix: copyRectangle rejects the undersized rectangle data
   // with std::runtime_error.  Current behaviour: heap over-read (and the call
   // returns successfully when memory happens to be readable).
-  void run() {
+  bool run() {
     std::vector<std::byte> rectData(8, std::byte{0});
     Image image = Image::make<std::uint8_t>(16, 1, 1);
     auto identity = [](std::uint8_t value) { return value; };
@@ -89,6 +91,7 @@ namespace {
       image,
       0, 0, 0,        // dst plane, x, y
       identity);
+    return false; // defect present: completed without rejecting
   }
 
 #elif defined(DEFECT_CRASH_CASE_zero_width)
@@ -103,7 +106,7 @@ namespace {
   // intentional current behaviour is to accept zero-sized images and produce
   // an empty result (see CHANGELOG: "Zero-sized images ... export as empty
   // images instead"), so an empty image is the accepted outcome here.
-  void run() {
+  bool run() {
     const std::string tiff = defect::buildTiff({
       defect::shortField(0x0100, { 0 }), // ImageWidth = 0
       defect::shortField(0x0101, { 1 }), // ImageLength
@@ -122,10 +125,10 @@ namespace {
     TiffExporterAny exporter;
     load(stream, std::ref(exporter), LoadParams{ .ifdIndex = uint16_t{0} });
     if (exporter.image().isEmpty()) {
-      std::exit(0); // accepted as an empty image, no crash
+      return true; // accepted as an empty image, no crash
     }
     std::cerr << "defect present: zero-width image produced non-empty output\n";
-    std::exit(1);
+    return false;
   }
 
 #elif defined(DEFECT_CRASH_CASE_tagvalue_empty)
@@ -138,12 +141,12 @@ namespace {
   //
   // Expected after fix: value() throws std::runtime_error for an out-of-range
   // index.  Current behaviour: out-of-bounds read of the vector storage.
-  void run() {
+  bool run() {
     BitsPerSample bitsPerSample(std::vector<std::uint16_t>{});
     const int value = bitsPerSample.value();
     std::cerr << "BitsPerSample::value() returned " << value
               << " for an empty container\n";
-    std::exit(1);
+    return false;
   }
 
 #else
@@ -154,7 +157,11 @@ namespace {
 
 int main() {
   try {
-    run();
+    if (!run()) {
+      std::cerr << "defect present: operation completed without rejecting input\n";
+      return 1;
+    }
+    return 0;
   }
   catch (const std::invalid_argument& ex) {
     std::cout << "rejected with invalid_argument: " << ex.what() << "\n";
@@ -173,7 +180,4 @@ int main() {
               << ex.what() << "\n";
     return 1;
   }
-
-  std::cerr << "defect present: operation completed without rejecting input\n";
-  return 1;
 }
