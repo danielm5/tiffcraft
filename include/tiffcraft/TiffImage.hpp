@@ -249,6 +249,63 @@ namespace TiffCraft {
     });
   }
 
+  //! \brief Safely cast a value from one type to another, throwing an exception
+  //!        if the value cannot be represented in the destination type.
+  //! \tparam To The destination type.
+  //! \tparam From The source type.
+  //! \param[in] value The value to cast.
+  //! \return The value cast to the destination type.
+  //! \throw std::overflow_error if the value cannot be represented in the
+  //!        destination type.
+  template <typename To, typename From>
+  requires std::is_integral_v<From>
+        && (std::is_integral_v<To> || std::is_floating_point_v<To>)
+  To checkedCast(From value) {
+    if constexpr (std::is_floating_point_v<To>) {
+      const To result = static_cast<To>(value);
+      if (static_cast<From>(result) != value) {
+        throw std::overflow_error{"precision loss"};
+      }
+      return result;
+    } else {
+      using Limits = std::numeric_limits<To>;
+      if (value < static_cast<From>(Limits::lowest()) ||
+          value > static_cast<From>(Limits::max())) {
+        throw std::overflow_error{"integer overflow"};
+      }
+      return static_cast<To>(value);
+    }
+  }
+
+  //! \brief Safely add two integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return The sum of a and b.
+  //! \throw std::overflow_error if the addition would overflow.
+  template <typename T>
+  T checkedAdd(T a, T b) {
+    if (b > 0 ? a > std::numeric_limits<T>::max() - b
+              : a < std::numeric_limits<T>::lowest() - b) {
+      throw std::overflow_error{"integer overflow"};
+    }
+    return a + b;
+  }
+
+  //! \brief Safely multiply two integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return The product of a and b.
+  //! \throw std::overflow_error if the multiplication would overflow.
+  template <typename T>
+  T checkedMul(T a, T b) {
+    if (a != 0 && b > std::numeric_limits<T>::max() / a) {
+      throw std::overflow_error{"integer overflow"};
+    }
+    return a * b;
+  }
+
   //! \brief Apply a unary operation to each value in the values array.
   //! \tparam UnaryOp A callable type that takes a single argument of the
   //!         appropriate type for the TIFF entry type.
@@ -312,8 +369,8 @@ namespace TiffCraft {
         if (value.denominator == 0) {
           throw std::runtime_error{"Rational value with zero denominator"};
         }
-        const auto numerator = static_cast<DstType>(value.numerator);
-        const auto denominator = static_cast<DstType>(value.denominator);
+        const auto numerator = checkedCast<DstType>(value.numerator);
+        const auto denominator = checkedCast<DstType>(value.denominator);
         return numerator / denominator;
       }
       else {
@@ -388,53 +445,6 @@ namespace TiffCraft {
         "Source buffer cannot be nullptr when count is greater than zero"};
     }
     return std::span<const DstType>{reinterpret_cast<const DstType*>(src), count};
-  }
-
-  //! \brief Safely cast a value from one type to another, throwing an exception
-  //!        if the value cannot be represented in the destination type.
-  //! \tparam To The destination type.
-  //! \tparam From The source type.
-  //! \param[in] value The value to cast.
-  //! \return The value cast to the destination type.
-  //! \throw std::overflow_error if the value cannot be represented in the
-  //!        destination type.
-  template <typename To, typename From>
-  requires std::is_integral_v<From> && std::is_integral_v<To>
-  To checkedCast(From value) {
-    if (std::cmp_less(value, std::numeric_limits<To>::lowest()) ||
-        std::cmp_greater(value, std::numeric_limits<To>::max())) {
-      throw std::overflow_error{"integer overflow"};
-    }
-    return static_cast<To>(value);
-  }
-
-  //! \brief Safely add two integers, throwing an exception on overflow.
-  //! \tparam T The integer type.
-  //! \param[in] a The first integer.
-  //! \param[in] b The second integer.
-  //! \return The sum of a and b.
-  //! \throw std::overflow_error if the addition would overflow.
-  template <typename T>
-  T checkedAdd(T a, T b) {
-    if (b > 0 ? a > std::numeric_limits<T>::max() - b
-              : a < std::numeric_limits<T>::lowest() - b) {
-      throw std::overflow_error{"integer overflow"};
-    }
-    return a + b;
-  }
-
-  //! \brief Safely multiply two integers, throwing an exception on overflow.
-  //! \tparam T The integer type.
-  //! \param[in] a The first integer.
-  //! \param[in] b The second integer.
-  //! \return The product of a and b.
-  //! \throw std::overflow_error if the multiplication would overflow.
-  template <typename T>
-  T checkedMul(T a, T b) {
-    if (a != 0 && b > std::numeric_limits<T>::max() / a) {
-      throw std::overflow_error{"integer overflow"};
-    }
-    return a * b;
   }
 
   // Utility functions for byte order conversion
