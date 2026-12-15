@@ -66,6 +66,7 @@
 #include <fstream>
 #include <limits>
 #include <cassert>
+#include <utility>
 #include <memory>
 #include <ranges>
 #include <string>
@@ -400,9 +401,8 @@ namespace TiffCraft {
   template <typename To, typename From>
   requires std::is_integral_v<From> && std::is_integral_v<To>
   To checkedCast(From value) {
-    using Limits = std::numeric_limits<To>;
-    if (value < static_cast<From>(Limits::lowest()) ||
-        value > static_cast<From>(Limits::max())) {
+    if (std::cmp_less(value, std::numeric_limits<To>::lowest()) ||
+        std::cmp_greater(value, std::numeric_limits<To>::max())) {
       throw std::overflow_error{"integer overflow"};
     }
     return static_cast<To>(value);
@@ -623,12 +623,12 @@ namespace TiffCraft {
   //! \return The result of the division rounded up to the nearest integer.
   template <typename T, typename U>
   requires std::is_integral_v<T> && std::is_integral_v<U>
-  constexpr inline T roundUpDiv(T value, U divisor) {
-    const auto divisorValue = checkedCast<T>(divisor);
-    if (divisorValue == T{0}) {
-      throw std::invalid_argument{"Division by zero in roundUpDiv"};
+  T roundUpDiv(T value, U divisor) {
+    const T d = checkedCast<T>(divisor);
+    if (d <= 0) {
+      throw std::invalid_argument{"roundUpDiv: divisor must be positive"};
     }
-    return (value + checkedCast<T>(divisor) - T{1}) / checkedCast<T>(divisor);
+    return value / d + (value % d != 0 ? 1 : 0);
   }
 
   class TiffImage {
