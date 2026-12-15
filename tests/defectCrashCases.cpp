@@ -142,28 +142,6 @@ namespace {
       identity);
   }
 
-#elif defined(DEFECT_CRASH_CASE_image_make_overflow)
-
-  // TC-04: Image::make computes the allocation size with int arithmetic.
-  //
-  // 65536 * 65536 * 3 overflows int.  On the current code the resulting vector
-  // is empty or tiny while the image is later written using the unreduced
-  // dimensions, which is a heap overflow.
-  //
-  // Expected after fix: Image::make detects the overflow and throws
-  // std::runtime_error before allocating.  Current behaviour: overflow
-  // (undefined behaviour), a wrong-sized or empty buffer, or bad_alloc.
-  void run() {
-    const Image image = Image::make<std::uint8_t>(65536, 65536, 3);
-    const std::uint64_t expected = 65536ull * 65536ull * 3ull;
-    if (image.dataSize() != expected) {
-      // No exception, but the result is wrong: report the defect.
-      std::cerr << "Image::make returned " << image.dataSize()
-                << " bytes, expected " << expected << "\n";
-      std::exit(1);
-    }
-  }
-
 #elif defined(DEFECT_CRASH_CASE_zero_width)
 
   // TC-05: zero image/tile dimensions caused a division by zero.

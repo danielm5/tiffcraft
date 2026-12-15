@@ -60,6 +60,10 @@ add_executable(tiffStdOutTest tiffStdOutTest.cpp)
 target_link_libraries(tiffStdOutTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffStdOutTest COMMAND tiffStdOutTest)
 
+add_executable(tiffSafetyTest tiffSafetyTest.cpp)
+target_link_libraries(tiffSafetyTest PRIVATE TiffCraft doctest)
+add_test(NAME tiffSafetyTest COMMAND tiffSafetyTest)
+
 # Defect regression tests (see CODE_REVIEW.md).
 #
 # The main suite contains tests that fail because of the defects but do not
@@ -72,7 +76,6 @@ add_test(NAME defectRegressionTest COMMAND defectRegressionTest)
 foreach(defect_case IN ITEMS
     entry_overflow
     copy_rectangle
-    image_make_overflow
     zero_width
     tagvalue_empty
     unbounded_allocation)

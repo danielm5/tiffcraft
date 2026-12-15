@@ -104,11 +104,6 @@ namespace TiffCraft {
   constexpr int MINOR_VERSION = 2;
   constexpr int PATCH_VERSION = 0;
 
-  // Maximum total decoded pixel-buffer size accepted for a single image.
-  // Defensive cap against hostile strip/tile byte counts and overflowing
-  // image-size arithmetic (see CODE_REVIEW.md TC-04/TC-06).
-  constexpr size_t kMaxDecodedBytes = size_t{1} << 31; // 2 GiB
-
   inline std::string version() {
     return std::to_string(MAJOR_VERSION)
       + "." + std::to_string(MINOR_VERSION)
@@ -953,10 +948,6 @@ namespace TiffCraft {
             static_cast<uint64_t>(fileSize)) {
           throw std::runtime_error{"Strip data extends beyond end of file"};
         }
-        if (decodedTotal > kMaxDecodedBytes ||
-            byteCount > kMaxDecodedBytes - decodedTotal) {
-          throw std::runtime_error{"Strip data exceeds maximum decoded size"};
-        }
         decodedTotal += byteCount;
         imageData.emplace_back(byteCount);
         readAt(stream, offset, imageData.back().data(), byteCount);
@@ -993,10 +984,6 @@ namespace TiffCraft {
         if (static_cast<uint64_t>(offset) + byteCount >
             static_cast<uint64_t>(fileSize)) {
           throw std::runtime_error{"Tile data extends beyond end of file"};
-        }
-        if (decodedTotal > kMaxDecodedBytes ||
-            byteCount > kMaxDecodedBytes - decodedTotal) {
-          throw std::runtime_error{"Tile data exceeds maximum decoded size"};
         }
         decodedTotal += byteCount;
         imageData.emplace_back(byteCount);

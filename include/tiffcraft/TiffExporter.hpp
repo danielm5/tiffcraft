@@ -128,9 +128,6 @@ namespace TiffCraft
           !checkedMul(totalBytes, sT, totalBytes)) {
         throw std::invalid_argument("Image buffer size overflow");
       }
-      if (totalBytes > kMaxDecodedBytes) {
-        throw std::invalid_argument("Image buffer exceeds maximum decoded size");
-      }
       if (isPlanar) {
         return Image{
           width, height, channels,              // width, height, channels
