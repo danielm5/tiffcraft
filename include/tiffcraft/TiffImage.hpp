@@ -298,11 +298,25 @@ namespace TiffCraft {
   //! \return The product of a and b.
   //! \throw std::overflow_error if the multiplication would overflow.
   template <typename T>
+  requires std::is_integral_v<T>
   T checkedMul(T a, T b) {
     if (a != 0 && b > std::numeric_limits<T>::max() / a) {
       throw std::overflow_error{"integer overflow"};
     }
     return a * b;
+  }
+
+  //! \brief Safely multiply multiple integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \param[in] args The remaining integers to multiply.
+  //! \return The product of all the integers.
+  //! \throw std::overflow_error if the multiplication would overflow.
+  template <typename T, typename... Args>
+  requires std::is_integral_v<T>
+  T checkedMul(T a, T b, Args... args) {
+    return checkedMul(checkedMul(a, b), args...);
   }
 
   //! \brief Apply a unary operation to each value in the values array.

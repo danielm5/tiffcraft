@@ -48,7 +48,7 @@ TEST_CASE("Image::make() rejects huge dimensions") {
   constexpr size_t hugeWidth = std::numeric_limits<size_t>::max() / 2;
   constexpr size_t hugeHeight = 2;
   CHECK_THROWS_AS(Image::make<std::uint8_t>(hugeWidth, hugeHeight, 3),
-                  std::invalid_argument);
+                  std::overflow_error);
 }
 
 TEST_CASE("strip byte count beyond the file is rejected") {

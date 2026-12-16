@@ -98,49 +98,27 @@ namespace TiffCraft
     size_t bitDepth = 0;       // Bits per channel
     std::vector<std::byte> data;  // Raw pixel data
 
-    //! \brief Create an Image with the specified dimensions and pixel format.
-    //! \tparam T The pixel type (e.g., uint8_t, uint16_t, float).
-    //! \param[in] width The width of the image in pixels.
-    //! \param[in] height The height of the image in pixels.
-    //! \param[in] channels The number of color channels (default is 1).
-    //! \param[in] isPlanar Whether the image is planar (default is false).
-    //! \return The created Image.
-    //!
-    //! This function creates an Image with the specified dimensions and pixel
-    //! format. This includes allocating the pixel data buffer and setting the
-    //! appropriate strides for row, column, and channel access. The pixel data
-    //! is initialized to zero.
-    template <typename T>
-    static bool checkedMul(T a, T b, T& out) {
-      if (a != 0 && b > std::numeric_limits<T>::max() / a) {
-        return false;
-      }
-      out = a * b;
-      return true;
-    }
-
     template <typename T>
     static Image make(size_t width, size_t height, size_t channels = 1, bool isPlanar = false)
     {
       constexpr size_t sT = static_cast<size_t>(sizeof(T));
-      size_t totalBytes = 0;
-      if (!checkedMul(width, height, totalBytes) ||
-          !checkedMul(totalBytes, channels, totalBytes) ||
-          !checkedMul(totalBytes, sT, totalBytes)) {
-        throw std::invalid_argument("Image buffer size overflow");
-      }
+      size_t rowStride, colStride, chanStride;
       if (isPlanar) {
-        return Image{
-          width, height, channels,              // width, height, channels
-          width * sT,  sT, width * height * sT, // strides: row, column, channel
-          sT * 8,                               // bit depth
-          std::vector<std::byte>(width * height * channels * sT) };
+        rowStride = checkedMul(width, sT);
+        colStride = sT;
+        chanStride = checkedMul(width, height, sT);
+      } else {
+        rowStride = checkedMul(width, channels, sT);
+        colStride = checkedMul(channels, sT);
+        chanStride = sT;
       }
+      const size_t bitDepth = sT * 8;
+      const size_t dataSize = checkedMul(width, height, channels, sT);
       return Image{
-        width, height, channels,                   // width, height, channels
-        width * channels * sT,  channels * sT, sT, // strides: row, column, channel
-        sT * 8,                                    // bit depth
-        std::vector<std::byte>(width * height * channels * sT) };
+        width, height, channels,            // width, height, channels
+        rowStride, colStride, chanStride,   // strides: row, column, channel
+        bitDepth,                           // bit depth
+        std::vector<std::byte>(dataSize) };
     }
 
     //! \brief Create an Image with the specified dimensions and pixel format.
