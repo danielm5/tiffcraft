@@ -764,38 +764,17 @@ namespace TiffCraft
       // Determine the number of channels in the source image
       const size_t channels = isPlanar ? 1 : srcSamplesPerPixel;
 
-      // Rectangle number and dimensions. For planar YCbCr, chroma planes can
-      // have fewer strips/tiles than luma (smaller plane geometry), so the
-      // rectangle count is computed per plane (TC-11).
+      // Rectangle number and dimensions
       const size_t rectAcross = roundUpDiv(width, rectSize.width);
       const size_t rectDown = roundUpDiv(height, rectSize.height);
-      std::vector<size_t> planeRectsAcross(planes, rectAcross);
-      std::vector<size_t> planeRectsDown(planes, rectDown);
-      if (isPlanar && srcSamplesPerPixel > 1 &&
-          getValue<int>(ifd, Tag::PhotometricInterpretation, 0) == 6) {
-        const auto subsampling = get<YCbCrSubSampling>(ifd);
-        const size_t ssX = subsampling.horizontal();
-        const size_t ssY = subsampling.vertical();
-        const size_t planeW = roundUpDiv(width, ssX);
-        const size_t planeH = roundUpDiv(height, ssY);
-        for (size_t p = 1; p < planes; ++p) {
-          planeRectsAcross[p] = roundUpDiv(planeW, rectSize.width);
-          planeRectsDown[p] = roundUpDiv(planeH, rectSize.height);
-        }
-      }
-      std::vector<size_t> planeRectBases(planes);
-      size_t rectsInImage = 0;
-      for (size_t p = 0; p < planes; ++p) {
-        planeRectBases[p] = rectsInImage;
-        rectsInImage += planeRectsAcross[p] * planeRectsDown[p];
-      }
+      const size_t rectsInPlane = rectAcross * rectDown;
+      const size_t rectsInImage = rectAcross * rectDown * planes;
       if (rectsInImage != imageData.size()) {
         throw std::invalid_argument{
           "Mismatch between expected number of rectangles and image data"};
       }
       auto getRect = [&](size_t plane, size_t rectY, size_t rectX) -> const auto& {
-        return imageData[planeRectBases[plane] +
-                         rectY * planeRectsAcross[plane] + rectX];
+        return imageData[plane * rectsInPlane + rectY * rectAcross + rectX];
       };
 
       // Calculate an unpacked rectangle row stride in bytes
@@ -839,10 +818,10 @@ namespace TiffCraft
         const size_t planeStride = roundUpDiv(rectStride, subsampleX);
 
         RectSize currRectSize;
-        for (size_t rectY = 0; rectY < planeRectsDown[plane]; ++rectY) {
+        for (size_t rectY = 0; rectY < rectDown; ++rectY) {
           const size_t dstRow = rectY * planeHeight;
           currRectSize.height = std::min(planeHeight, image.height - dstRow);
-          for (size_t rectX = 0; rectX < planeRectsAcross[plane]; ++rectX) {
+          for (size_t rectX = 0; rectX < rectAcross; ++rectX) {
             const size_t dstCol = rectX * planeWidth;
             currRectSize.width = std::min(planeWidth, image.width - dstCol);
             const auto& rect = getRect(plane, rectY, rectX);
