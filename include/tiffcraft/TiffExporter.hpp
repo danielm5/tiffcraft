@@ -622,16 +622,6 @@ namespace TiffCraft
       return require(ifd, Tag::PlanarConfiguration, 1, requiredValue, comp);
     }
 
-    static size_t getWidth(const TiffImage::IFD& ifd)
-    {
-      return get<ImageWidth>(ifd).value();
-    }
-
-    static size_t getHeight(const TiffImage::IFD& ifd)
-    {
-      return get<ImageLength>(ifd).value();
-    }
-
     //! \brief Get the rectangle size for the image in the IFD.
     //! \param[in] ifd The IFD containing the image information.
     //! \param[out] pIsTiled Optional pointer to a boolean that will be set to
@@ -705,8 +695,8 @@ namespace TiffCraft
       const auto rectSize = getRectSize(ifd, &isTiled);
 
       // Create a destination image with the information from the source IFD
-      const size_t imageWidth = getWidth(ifd);
-      const size_t imageHeight =  getHeight(ifd);
+      const size_t imageWidth = get<ImageWidth>(ifd).value();
+      const size_t imageHeight = get<ImageLength>(ifd).value();
       const size_t samplesPerPixel = get<SamplesPerPixel>(ifd).value();
       const bool isPlanar = get<PlanarConfiguration>(ifd).isPlanar();
 
@@ -1148,7 +1138,8 @@ namespace TiffCraft
 
       const int subsampleX = yCbCrSubsampling.horizontal();
       const int subsampleY = yCbCrSubsampling.vertical();
-      const RectSize origImageSize{ getWidth(ifd), getHeight(ifd) };
+      const RectSize origImageSize{
+        get<ImageWidth>(ifd).value(), get<ImageLength>(ifd).value() };
 
       bool isTiled = false;
       const RectSize origRectSize{ getRectSize(ifd, &isTiled) };
