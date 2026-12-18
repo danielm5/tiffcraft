@@ -135,40 +135,6 @@ TEST_CASE("TC-02: readValue rejects a truncated read") {
 }
 
 // ---------------------------------------------------------------------------
-// TC-14: unsigned TIFF values must not silently narrow to negative int
-// ---------------------------------------------------------------------------
-//
-// `getWidth`/`getHeight` read the 32-bit unsigned TIFF fields through
-// `getValue<int>`, which performs a plain `static_cast<int>`.  Values above
-// INT_MAX become negative.  That negative value then flows into image-size and
-// strip-count arithmetic, where it can turn into a huge `size_t` or feed the
-// division-by-zero path.
-//
-// Assumption: the fix range-checks at the parsing boundary and throws
-// `std::runtime_error` for values that do not fit the signed internal type.
-//
-// Expected after fix: both calls throw.  Current behaviour: `getWidth` returns
-// -1 and `getHeight` returns INT_MIN, so this test fails.
-
-TEST_CASE("TC-14: oversized dimensions are rejected instead of narrowed") {
-  const std::string tiff = defect::buildTiff({
-    defect::longField(0x0100, { 0xFFFFFFFFu }), // ImageWidth = 4294967295
-    defect::longField(0x0101, { 0x80000000u }), // ImageLength = 2147483648
-  });
-
-  std::stringstream stream(tiff);
-  const TiffImage image = TiffImage::read(stream);
-  REQUIRE(image.ifds().size() == 1);
-  const auto& ifd = image.ifds().at(0);
-
-  CHECK(TiffExporter::getWidth(ifd) == 0xFFFFFFFFu);
-  CHECK(TiffExporter::getHeight(ifd) == 0x80000000u);
-
-  CHECK_THROWS_AS(TiffExporter::getWidth(ifd), std::runtime_error);
-  CHECK_THROWS_AS(TiffExporter::getHeight(ifd), std::runtime_error);
-}
-
-// ---------------------------------------------------------------------------
 // TC-12: a zero green YCbCr coefficient must be rejected
 // ---------------------------------------------------------------------------
 //

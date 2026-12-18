@@ -56,6 +56,7 @@
 
 #include <functional>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <numeric>
 #include <string>

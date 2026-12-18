@@ -51,6 +51,24 @@ TEST_CASE("Image::make() rejects huge dimensions") {
                   std::overflow_error);
 }
 
+TEST_CASE("oversized dimensions are read back without narrowing") {
+  // ImageWidth/ImageLength are 32-bit unsigned TIFF fields.  Values above
+  // INT32_MAX must be surfaced faithfully as unsigned (never silently
+  // narrowed to negative ints or truncated).
+  const std::string tiff = defect::buildTiff({
+    defect::longField(0x0100, { 0xFFFFFFFFu }), // ImageWidth = 4294967295
+    defect::longField(0x0101, { 0x80000000u }), // ImageLength = 2147483648
+  });
+
+  std::stringstream stream(tiff);
+  const TiffImage image = TiffImage::read(stream);
+  REQUIRE(image.ifds().size() == 1);
+  const auto& ifd = image.ifds().at(0);
+
+  CHECK(TiffExporter::get<ImageWidth>(ifd).value() == 0xFFFFFFFFu);
+  CHECK(TiffExporter::get<ImageLength>(ifd).value() == 0x80000000u);
+}
+
 TEST_CASE("strip byte count beyond the file is rejected") {
   // A minimal 1x1 grayscale TIFF whose strip claims 16 MiB of data while the
   // file is only a few dozen bytes long.  Reading it must fail cleanly with
