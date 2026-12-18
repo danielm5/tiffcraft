@@ -361,7 +361,7 @@ namespace TiffCraft
         }
       }
       const Type sum = value(0) + value(1) + value(2);
-      if (sum < 0.999f || sum > 1.001f) {
+      if (!std::isfinite(sum) || sum < 0.999f || sum > 1.001f) {
         throw std::invalid_argument{
           "Invalid YCbCrCoefficients value: coefficients must sum to 1"};
       }
@@ -623,20 +623,12 @@ namespace TiffCraft
 
     static size_t getWidth(const TiffImage::IFD& ifd)
     {
-      const size_t width = getValue<size_t>(ifd, Tag::ImageWidth);
-      if (width > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
-        throw std::runtime_error("ImageWidth out of range");
-      }
-      return width;
+      return get<ImageWidth>(ifd).value();
     }
 
     static size_t getHeight(const TiffImage::IFD& ifd)
     {
-      const size_t height = getValue<size_t>(ifd, Tag::ImageLength);
-      if (height > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
-        throw std::runtime_error("ImageLength out of range");
-      }
-      return height;
+      return get<ImageLength>(ifd).value();
     }
 
     //! \brief Get the rectangle size for the image in the IFD.

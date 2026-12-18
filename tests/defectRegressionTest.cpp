@@ -161,6 +161,9 @@ TEST_CASE("TC-14: oversized dimensions are rejected instead of narrowed") {
   REQUIRE(image.ifds().size() == 1);
   const auto& ifd = image.ifds().at(0);
 
+  CHECK(TiffExporter::getWidth(ifd) == 0xFFFFFFFFu);
+  CHECK(TiffExporter::getHeight(ifd) == 0x80000000u);
+
   CHECK_THROWS_AS(TiffExporter::getWidth(ifd), std::runtime_error);
   CHECK_THROWS_AS(TiffExporter::getHeight(ifd), std::runtime_error);
 }
