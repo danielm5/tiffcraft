@@ -657,13 +657,7 @@ namespace TiffCraft
       }
 
       if (isTiled) {
-        const auto tileWidth = get<TileWidth>(ifd).value();
-        const auto tileHeight = get<TileLength>(ifd).value();
-        if (tileWidth == 0 || tileHeight == 0) {
-          throw std::invalid_argument("Invalid tile dimensions");
-        }
-        return { static_cast<size_t>(tileWidth),
-                 static_cast<size_t>(tileHeight) };
+        return { get<TileWidth>(ifd).value(), get<TileLength>(ifd).value() };
       }
 
       if (!has<ImageWidth>(ifd) || !has<ImageLength>(ifd)) {
