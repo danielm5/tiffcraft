@@ -75,7 +75,6 @@ add_test(NAME defectRegressionTest COMMAND defectRegressionTest)
 
 foreach(defect_case IN ITEMS
     entry_overflow
-    copy_rectangle
     zero_width
     tagvalue_empty)
   add_executable(defectCrash_${defect_case} defectCrashCases.cpp)

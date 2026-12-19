@@ -102,6 +102,101 @@ TEST_CASE("planar YCbCr with RowsPerStrip not a multiple of vs is safely rejecte
     std::invalid_argument);
 }
 
+namespace {
+
+  // Minimal identity transform for exercising copyRectangle directly.
+  auto identity = [](std::uint8_t v) { return v; };
+
+  // Copy a rectangle of `width` x `height` samples (1 channel) from rectData
+  // and return the destination image buffer.
+  Image copyGray(const std::vector<std::byte>& rectData, RectSize rect,
+                 size_t stride, size_t bitsPerSample) {
+    Image image = Image::make<std::uint8_t>(rect.width, rect.height, 1);
+    TiffExporter::copyRectangle<std::uint8_t, std::uint8_t>(
+      rectData, rect, 1, stride, bitsPerSample, true, image, 0, 0, 0, identity);
+    return image;
+  }
+
+} // namespace
+
+TEST_CASE("copyRectangle: word path, single row, exact fit") {
+  std::vector<std::byte> rectData{
+    std::byte{10}, std::byte{20}, std::byte{30}, std::byte{40}};
+  const Image image = copyGray(rectData, RectSize{4, 1}, 4, 8);
+  const auto* px = image.dataPtr<std::uint8_t>();
+  CHECK(px[0] == 10);
+  CHECK(px[1] == 20);
+  CHECK(px[2] == 30);
+  CHECK(px[3] == 40);
+}
+
+TEST_CASE("copyRectangle: word path, multi-row with padding") {
+  // Two rows of 4 bytes each, stride 8 (4 bytes of padding between rows).
+  std::vector<std::byte> rectData{
+    std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4},
+    std::byte{0}, std::byte{0}, std::byte{0}, std::byte{0},
+    std::byte{5}, std::byte{6}, std::byte{7}, std::byte{8}};
+  const Image image = copyGray(rectData, RectSize{4, 2}, 8, 8);
+  const auto* px = image.dataPtr<std::uint8_t>();
+  CHECK(px[0] == 1);
+  CHECK(px[1] == 2);
+  CHECK(px[2] == 3);
+  CHECK(px[3] == 4);
+  CHECK(px[4] == 5);
+  CHECK(px[5] == 6);
+  CHECK(px[6] == 7);
+  CHECK(px[7] == 8);
+}
+
+TEST_CASE("copyRectangle: word path, single row one byte short") {
+  std::vector<std::byte> rectData{
+    std::byte{10}, std::byte{20}, std::byte{30}};
+  CHECK_THROWS_AS(copyGray(rectData, RectSize{4, 1}, 4, 8),
+                  std::runtime_error);
+}
+
+TEST_CASE("copyRectangle: word path, multi-row stride smaller than row payload") {
+  // rowBytes = 8, stride = 4.  A per-row check passes for row 1 (src=4 < 8)
+  // but the row's payload extends past the end of the buffer.  The whole
+  // buffer must be validated up front.
+  std::vector<std::byte> rectData(8, std::byte{0});
+  CHECK_THROWS_AS(copyGray(rectData, RectSize{8, 2}, 4, 8),
+                  std::runtime_error);
+}
+
+TEST_CASE("copyRectangle: bit path, exact fit") {
+  // Four 1-bit pixels packed MSB-first into one byte.
+  std::vector<std::byte> rectData{ std::byte{0b10100000} };
+  const Image image = copyGray(rectData, RectSize{4, 1}, 1, 1);
+  const auto* px = image.dataPtr<std::uint8_t>();
+  CHECK(px[0] == 1);
+  CHECK(px[1] == 0);
+  CHECK(px[2] == 1);
+  CHECK(px[3] == 0);
+}
+
+TEST_CASE("copyRectangle: bit path, undersized") {
+  std::vector<std::byte> rectData{};
+  CHECK_THROWS_AS(copyGray(rectData, RectSize{4, 1}, 1, 1),
+                  std::runtime_error);
+}
+
+TEST_CASE("copyRectangle: RGB word path, exact fit") {
+  std::vector<std::byte> rectData{
+    std::byte{1}, std::byte{2}, std::byte{3},
+    std::byte{4}, std::byte{5}, std::byte{6}};
+  Image image = Image::make<std::uint8_t>(2, 1, 3);
+  REQUIRE_NOTHROW(TiffExporter::copyRectangle<std::uint8_t, std::uint8_t>(
+    rectData, RectSize{2, 1}, 3, 6, 8, true, image, 0, 0, 0, identity));
+  const auto* px = image.dataPtr<std::uint8_t>();
+  CHECK(px[0] == 1);
+  CHECK(px[1] == 2);
+  CHECK(px[2] == 3);
+  CHECK(px[3] == 4);
+  CHECK(px[4] == 5);
+  CHECK(px[5] == 6);
+}
+
 TEST_CASE("strip byte count beyond the file is rejected") {
   // A minimal 1x1 grayscale TIFF whose strip claims 16 MiB of data while the
   // file is only a few dozen bytes long.  Reading it must fail cleanly with

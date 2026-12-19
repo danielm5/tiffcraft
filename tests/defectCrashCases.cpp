@@ -66,34 +66,6 @@ namespace {
     return false; // defect present: completed without rejecting
   }
 
-#elif defined(DEFECT_CRASH_CASE_copy_rectangle)
-
-  // TC-03: copyRectangle only checks `src >= srcEnd` once per row.
-  //
-  // A 16-sample row is requested from an 8-byte buffer with stride 8.  The
-  // inner sample loop reads past the end of the vector.
-  //
-  // Expected after fix: copyRectangle rejects the undersized rectangle data
-  // with std::runtime_error.  Current behaviour: heap over-read (and the call
-  // returns successfully when memory happens to be readable).
-  bool run() {
-    std::vector<std::byte> rectData(8, std::byte{0});
-    Image image = Image::make<std::uint8_t>(16, 1, 1);
-    auto identity = [](std::uint8_t value) { return value; };
-
-    TiffExporter::copyRectangle<std::uint8_t, std::uint8_t>(
-      rectData,       // source pixel data
-      RectSize{ 16, 1 },
-      1,              // channels
-      8,              // stride (too small for 16 samples)
-      8,              // bits per sample
-      true,           // host byte order
-      image,
-      0, 0, 0,        // dst plane, x, y
-      identity);
-    return false; // defect present: completed without rejecting
-  }
-
 #elif defined(DEFECT_CRASH_CASE_zero_width)
 
   // TC-05: zero image/tile dimensions caused a division by zero.
