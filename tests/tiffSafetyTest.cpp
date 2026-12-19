@@ -69,6 +69,39 @@ TEST_CASE("oversized dimensions are read back without narrowing") {
   CHECK(TiffExporter::get<ImageLength>(ifd).value() == 0x80000000u);
 }
 
+TEST_CASE("planar YCbCr with RowsPerStrip not a multiple of vs is safely rejected") {
+  // TIFF 6.0 requires RowsPerStrip to be an integer multiple of the vertical
+  // subsampling factor.  A file violating that (here vs=2, RowsPerStrip=3)
+  // is malformed but must be rejected with an exception, never crash or read
+  // out of bounds.  The reader detects the inconsistent strip layout via the
+  // expected-rectangle-count check.
+  const std::string tiff = defect::buildTiff({
+    defect::shortField(0x0100, { 4 }),        // ImageWidth
+    defect::shortField(0x0101, { 4 }),        // ImageLength
+    defect::shortField(0x0102, { 8, 8, 8 }), // BitsPerSample
+    defect::shortField(0x0103, { 1 }),        // Compression = none
+    defect::shortField(0x0106, { 6 }),        // Photometric = YCbCr
+    defect::longField (0x0111, { }),          // StripOffsets (generated)
+    defect::shortField(0x0115, { 3 }),        // SamplesPerPixel
+    defect::shortField(0x0116, { 3 }),        // RowsPerStrip (invalid: not multiple of vs)
+    defect::longField (0x0117, { }),          // StripByteCounts (generated)
+    defect::shortField(0x011C, { 2 }),        // PlanarConfiguration = separate
+    defect::shortField(0x0212, { 2, 2 }),     // YCbCrSubSampling
+    defect::shortField(0x0213, { 1 }),        // YCbCrPositioning = centered
+  }, {
+    defect::bytes({ 1, 2, 3, 4, 5, 6, 7, 8 }), // luma strip 0
+    defect::bytes({ 9, 10, 11, 12 }),            // luma strip 1
+    defect::bytes({ 13, 14 }),                   // Cb strip
+    defect::bytes({ 15, 16 }),                   // Cr strip
+  });
+
+  std::stringstream stream(tiff);
+  TiffExporterAny exporter;
+  CHECK_THROWS_AS(
+    load(stream, std::ref(exporter), LoadParams{ .ifdIndex = uint16_t{0} }),
+    std::invalid_argument);
+}
+
 TEST_CASE("strip byte count beyond the file is rejected") {
   // A minimal 1x1 grayscale TIFF whose strip claims 16 MiB of data while the
   // file is only a few dozen bytes long.  Reading it must fail cleanly with
