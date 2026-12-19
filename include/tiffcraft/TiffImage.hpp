@@ -59,41 +59,22 @@
 #include <type_traits>
 #include <functional>
 #include <stdexcept>
+#include <algorithm>
 #include <optional>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <cassert>
+#include <utility>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <vector>
 #include <span>
 #include <map>
 #include <set>
 #include <bit>
-
-#if __cpp_lib_byteswap >= 201806L
-# include <bit> // C++23 byteswap
-namespace TiffCraft::compat {
-  template <typename T>
-  T byteswap(T value) {
-    return std::byteswap(value);
-  }
-}
-#else
-# include <algorithm>
-namespace TiffCraft::compat {
-  template <typename T>
-  T byteswap(T value) {
-    static_assert(std::is_trivially_copyable_v<T>, "Type must be trivially copyable");
-    T result;
-    std::reverse_copy(reinterpret_cast<const char*>(&value),
-                      reinterpret_cast<const char*>(&value) + sizeof(T),
-                      reinterpret_cast<char*>(&result));
-    return result;
-  }
-}
-#endif
 
 namespace TiffCraft {
 
@@ -248,41 +229,272 @@ namespace TiffCraft {
     }
   }
 
+  //! \brief Return the number of bytes for a single value of the given TIFF type.
+  //! \param type The TIFF entry type.
+  //! \return The number of bytes for a single value of the given type.
   inline uint32_t typeBytes(Type type) {
     return dispatchType(type, []<Type type>() -> uint32_t {
       return sizeof(TypeTraits_t<type>);
     });
   }
 
-  template <typename SrcType, typename DstType>
-  void copyVector(const std::byte* src, size_t count, std::vector<DstType>& dest) {
-    if constexpr (std::is_convertible_v<SrcType, DstType>) {
-      if constexpr (sizeof(DstType) < sizeof(SrcType)) {
-        throw std::runtime_error("Destination type size is smaller than source type size");
-      }
-      else {
-        dest.resize(count);
-        const SrcType* srcPtr = reinterpret_cast<const SrcType*>(src);
-        for (size_t i = 0; i < count; ++i) {
-          dest[i] = static_cast<DstType>(srcPtr[i]);
-        }
-      }
-    } else {
-      throw std::runtime_error("Source type is not convertible to destination type");
-    }
-  }
-
-  template <typename DstType>
-  void copyVector(Type type, const std::byte* src, size_t count, std::vector<DstType>& dest) {
-    dispatchType(type, [&]<Type type>() {
-      copyVector<TypeTraits_t<type>, DstType>(src, count, dest);
+  //! \brief Check if the given C++ type corresponds to the given TIFF type.
+  //! \tparam T The C++ type to check.
+  //! \param type The TIFF entry type.
+  //! \return true if the C++ type corresponds to the TIFF type, false otherwise.
+  template <typename T>
+  bool match(Type type) {
+    return dispatchType(type, []<Type type>() -> bool {
+      return std::is_same_v<T, TypeTraits_t<type>>;
     });
   }
 
+  //! \brief Safely cast a value from one type to another, throwing an exception
+  //!        if the value cannot be represented in the destination type.
+  //! \tparam To The destination type.
+  //! \tparam From The source type.
+  //! \param[in] value The value to cast.
+  //! \return The value cast to the destination type.
+  //! \throw std::overflow_error if the value cannot be represented in the
+  //!        destination type.
+  template <typename To, typename From>
+  requires std::is_integral_v<From>
+        && (std::is_integral_v<To> || std::is_floating_point_v<To>)
+  To checkedCast(From value) {
+    if constexpr (std::is_floating_point_v<To>) {
+      const To result = static_cast<To>(value);
+      if (static_cast<From>(result) != value) {
+        throw std::overflow_error{"precision loss"};
+      }
+      return result;
+    } else {
+      if (std::cmp_less(value, std::numeric_limits<To>::lowest()) ||
+          std::cmp_greater(value, std::numeric_limits<To>::max())) {
+        throw std::overflow_error{"integer overflow"};
+      }
+      return static_cast<To>(value);
+    }
+  }
+
+  //! \brief Safely add two integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return The sum of a and b.
+  //! \throw std::overflow_error if the addition would overflow.
+  template <typename T>
+  T checkedSum(T a, T b) {
+    if (b > 0 ? a > std::numeric_limits<T>::max() - b
+              : a < std::numeric_limits<T>::lowest() - b) {
+      throw std::overflow_error{"integer overflow"};
+    }
+    return a + b;
+  }
+
+  //! \brief Safely multiply two integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return The product of a and b.
+  //! \throw std::overflow_error if the multiplication would overflow.
+  template <typename T>
+  requires std::is_integral_v<T>
+  T checkedMul(T a, T b) {
+    if (a != 0 && b > std::numeric_limits<T>::max() / a) {
+      throw std::overflow_error{"integer overflow"};
+    }
+    return a * b;
+  }
+
+  //! \brief Safely add multiple integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \param[in] args The remaining integers to add.
+  //! \return The sum of all the integers.
+  //! \throw std::overflow_error if the addition would overflow.
+  template <typename T, typename... Args>
+  requires std::is_integral_v<T>
+  T checkedSum(T a, T b, Args... args) {
+    return checkedSum(checkedSum(a, b), args...);
+  }
+
+  //! \brief Safely multiply multiple integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \param[in] args The remaining integers to multiply.
+  //! \return The product of all the integers.
+  //! \throw std::overflow_error if the multiplication would overflow.
+  template <typename T, typename... Args>
+  requires std::is_integral_v<T>
+  T checkedMul(T a, T b, Args... args) {
+    return checkedMul(checkedMul(a, b), args...);
+  }
+
+  //! \brief Apply a unary operation to each value in the values array.
+  //! \tparam UnaryOp A callable type that takes a single argument of the
+  //!         appropriate type for the TIFF entry type.
+  //! \param type The TIFF entry type.
+  //! \param src A pointer to the source buffer containing the values.
+  //! \param count The number of values in the source buffer.
+  //! \param op The unary operation to apply to each value.
+  //! \throw std::invalid_argument if the source buffer is nullptr.
+  template <typename DstType, typename UnaryOp>
+  void transform(Type type, const std::byte* src, size_t count, DstType* dst, UnaryOp op) {
+    if (count == 0) {
+      return; // Nothing to copy
+    }
+    if (src == nullptr) {
+      throw std::invalid_argument{"Source buffer cannot be nullptr"};
+    }
+    if (dst == nullptr) {
+      throw std::invalid_argument{"Destination buffer cannot be nullptr"};
+    }
+    return dispatchType(type, [&]<Type type>() {
+      using SrcType = TypeTraits_t<type>;
+      if constexpr (std::is_same_v<SrcType, void>) {
+        throw std::logic_error{"Cannot transform values of type void"};
+      }
+      else {
+        static_assert(std::is_invocable_r_v<DstType, UnaryOp, SrcType>,
+          "UnaryOp must be callable with SrcType and return DstType");
+        std::span<const SrcType> values{reinterpret_cast<const SrcType*>(src), count};
+        std::ranges::transform(values, dst, op);
+      }
+    });
+  }
+
+  //! \brief Copy values from a buffer of a given TIFF type to one of possibly
+  //!        a different type.
+  //! \tparam DstType The destination type to convert the values to.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \param[out] dst The destination buffer for the copied values.
+  //!                 Must be large enough to hold all values.
+  //! \throw std::invalid_argument
+  //!        if any of the source buffer or the destination buffer is nullptr.
+  //! \throw std::runtime_error
+  //!        if the source type is rational and any denominator is zero.
+  //! \throw std::logic_error
+  //!        if the source type is not convertible to the destination type.
+  //!
+  //! The function copies values from a source buffer to a destination buffer,
+  //! converting them to the specified destination type if necessary.
+  template <typename DstType>
+  void copyAs(Type type, const std::byte* src, size_t count, DstType* dst)
+  {
+    transform(type, src, count, dst, [](const auto& value) -> DstType {
+      using SrcType = std::decay_t<decltype(value)>;
+      if constexpr (std::is_convertible_v<SrcType, DstType>) {
+        return static_cast<DstType>(value); // Not checked!
+      }
+      else if constexpr (std::is_same_v<SrcType, Rational>
+                      || std::is_same_v<SrcType, SRational>) {
+        if (value.denominator == 0) {
+          throw std::runtime_error{"Rational value with zero denominator"};
+        }
+        const auto numerator = checkedCast<DstType>(value.numerator);
+        const auto denominator = checkedCast<DstType>(value.denominator);
+        return numerator / denominator;
+      }
+      else {
+        throw std::logic_error{"Source type is not convertible to destination type"};
+      }
+    });
+  }
+
+  //! \brief Copy values from a buffer of a given TIFF type to a vector of possibly
+  //!        a different type.
+  //! \tparam DstType The destination type to convert the values to.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \param[out] dst The destination vector for the copied values.
+  //! \throw std::invalid_argument
+  //!        if any of the source buffer or the destination vector is nullptr.
+  //! \throw std::runtime_error
+  //!        if the source type is rational and any denominator is zero.
+  //! \throw std::logic_error
+  //!        if the source type is not convertible to the destination type.
+  //!
+  //! The function copies values from a source buffer to a destination vector,
+  //! converting them to the specified destination type if necessary.
+  template <typename DstType>
+  void copyAs(Type type, const std::byte* src, size_t count, std::vector<DstType>& dst)
+  {
+    dst.resize(count);
+    copyAs(type, src, count, dst.data());
+  }
+
+  //! \brief Convert a buffer of a given TIFF type to a vector of possibly
+  //!        a different type.
+  //! \tparam DstType The destination type to convert the values to.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \return A vector of the converted values.
+  //! \throw std::invalid_argument
+  //!        if the source buffer is nullptr.
+  //! \throw std::runtime_error
+  //!        if the source type is rational and any denominator is zero.
+  //! \throw std::logic_error
+  //!        if the source type is not convertible to the destination type.
+  template <typename DstType>
+  std::vector<DstType> toVector(Type type, const std::byte* src, size_t count)
+  {
+    std::vector<DstType> dst;
+    copyAs(type, src, count, dst);
+    return dst;
+  }
+
+  //! \brief Create a std::span from a buffer of a given TIFF type.
+  //! \tparam DstType The destination type for the span.
+  //! \param[in] type The TIFF entry type of the source values.
+  //! \param[in] src A pointer to the source buffer containing the values.
+  //! \param[in] count The number of values in the source buffer.
+  //! \return A std::span of the source values.
+  //! \throw std::invalid_argument
+  //!        if the source buffer is nullptr and count is greater than zero.
+  template <typename DstType>
+  std::span<const DstType> makeSpan(Type type, const std::byte* src, size_t count)
+  {
+    if (!match<DstType>(type)) {
+      throw std::runtime_error{"Type mismatch for values span"};
+    }
+    if (count == 0) {
+      return std::span<const DstType>{}; // Return an empty span
+    }
+    if (src == nullptr) {
+      throw std::invalid_argument{
+        "Source buffer cannot be nullptr when count is greater than zero"};
+    }
+    return std::span<const DstType>{reinterpret_cast<const DstType*>(src), count};
+  }
+
   // Utility functions for byte order conversion
+
+  //! \brief Swap the byte order of a value of any trivially copyable type.
+  //! \tparam T The type of the value to swap.
+  //! \param[in] value The value to swap.
+  //! \return The value with its byte order swapped.
+  template <typename T>
+  T byteswap(T value) {
+#if __cpp_lib_byteswap >= 201806L
+      return std::byteswap(value);
+#else
+    static_assert(std::is_trivially_copyable_v<T>, "Type must be trivially copyable");
+    T result;
+    std::reverse_copy(reinterpret_cast<const char*>(&value),
+                      reinterpret_cast<const char*>(&value) + sizeof(T),
+                      reinterpret_cast<char*>(&result));
+    return result;
+#endif
+  }
+
   template <typename T>
   inline T swap(T val) {
-    using namespace compat;
     if constexpr (std::is_same_v<T, Rational> || std::is_same_v<T, SRational>) {
       return { byteswap(val.numerator), byteswap(val.denominator) };
     } else if constexpr (std::is_same_v<T, float>) {
@@ -332,6 +544,9 @@ namespace TiffCraft {
       throw std::runtime_error("Stream is not valid for reading");
     }
     stream.read(reinterpret_cast<char*>(&value), sizeof(value));
+    if (!stream || stream.gcount() != static_cast<std::streamsize>(sizeof(value))) {
+      throw std::runtime_error("Failed to read the requested number of bytes from the stream");
+    }
     if (mustSwap) {
       value = swap(value);
     }
@@ -349,7 +564,7 @@ namespace TiffCraft {
     std::istream& stream, std::streampos pos,
     std::byte* buffer, std::size_t size) {
     if (!stream) {
-      throw std::runtime_error("Stream is not valid for reading");
+      throw std::runtime_error{"Stream is not valid for reading"};
     }
     struct SeekGuard {
       std::istream& stream;
@@ -368,11 +583,11 @@ namespace TiffCraft {
       }
     } seekGuard(stream, pos);
     if (!stream) {
-      throw std::runtime_error("Failed to seek to position in stream");
+      throw std::runtime_error{"Failed to seek to position in stream"};
     }
     stream.read(reinterpret_cast<char*>(buffer), static_cast<std::streamsize>(size));
     if (!stream || static_cast<std::size_t>(stream.gcount()) != size) {
-      throw std::runtime_error("Failed to read the requested number of bytes from the stream");
+      throw std::runtime_error{"Failed to read the requested number of bytes from the stream"};
     }
     return stream;
   }
@@ -380,7 +595,7 @@ namespace TiffCraft {
   template <typename T>
   std::ostream& writeValue(std::ostream& stream, T value, bool mustSwap = false) {
     if (!stream) {
-      throw std::runtime_error("Stream is not valid for writing");
+      throw std::runtime_error{"Stream is not valid for writing"};
     }
     if (mustSwap) {
       value = swap(value);
@@ -437,33 +652,6 @@ namespace TiffCraft {
     size_t height = 0;
   };
 
-  //! \brief Applies a cast and checks the destination type can hold the value
-  //!        of the source type.
-  //! \tparam Dst The destination type.
-  //! \tparam Src The source type.
-  //! \param value The value to cast.
-  //! \return The value cast to the destination type.
-  //! \throws std::runtime_error if the value cannot be represented in the
-  //!         destination type.
-  template <typename Dst, typename Src>
-  Dst narrow_cast(Src value) {
-    Dst result = static_cast<Dst>(value);
-    if (static_cast<Src>(result) != value) {
-      throw std::runtime_error("narrow_cast: value out of range");
-    }
-    return result;
-  }
-
-  //! \brief Converts a value to an int, checking for overflow.
-  //! \tparam Src The source type.
-  //! \param value The value to convert.
-  //! \return The value converted to an int.
-  //! \throws std::runtime_error if the value cannot be represented as an int.
-  template <typename Src>
-  int toInt(Src value) {
-    return narrow_cast<int>(value);
-  }
-
   //! \brief Round up the division of two integers.
   //! \tparam T An integer type.
   //! \param value The numerator.
@@ -471,8 +659,12 @@ namespace TiffCraft {
   //! \return The result of the division rounded up to the nearest integer.
   template <typename T, typename U>
   requires std::is_integral_v<T> && std::is_integral_v<U>
-  constexpr inline T roundUpDiv(T value, U divisor) {
-    return (value + static_cast<T>(divisor) - T{1}) / static_cast<T>(divisor);
+  T roundUpDiv(T value, U divisor) {
+    const T d = checkedCast<T>(divisor);
+    if (d <= 0) {
+      throw std::invalid_argument{"roundUpDiv: divisor must be positive"};
+    }
+    return value / d + (value % d != 0 ? 1 : 0);
   }
 
   class TiffImage {
@@ -595,13 +787,30 @@ namespace TiffCraft {
 
         template <typename T>
         std::span<const T> values() const {
-          if (sizeof(T) != TiffCraft::typeBytes(type_)) {
-            throw std::runtime_error("Invalid type size for values span");
+          if (values_.size() % sizeof(T) != 0) {
+            throw std::runtime_error{"Invalid value buffer size for entry type"};
           }
-          return std::span<const T>(reinterpret_cast<const T*>(values_.data()), count());
+          return makeSpan<T>(type_, values_.data(), count_);
         }
 
-        uint32_t bytes() const { return count() * TiffCraft::typeBytes(type_); }
+        template <typename DstType>
+        std::vector<DstType> vector() const {
+          return TiffCraft::toVector<DstType>(type_, values_.data(), count_);
+        }
+
+        template <typename DstType>
+        void copyAs(DstType* dst) const {
+          TiffCraft::copyAs<DstType>(type_, values_.data(), count_, dst);
+        }
+
+        //! \brief Return the total number of bytes occupied by the values of
+        //!        this entry.
+        //! \return Number of bytes occupied by the values of this entry.
+        //! \throw std::overflow_error
+        //!        if the multiplication of count and type size
+        size_t bytes() const {
+          return checkedMul<size_t>(count(), TiffCraft::typeBytes(type_));
+        }
 
         static Entry read(std::istream& stream, bool mustSwap = false) {
           Entry entry;
@@ -609,8 +818,7 @@ namespace TiffCraft {
           entry.type_ = static_cast<Type>(readValue<uint16_t>(stream, mustSwap));
           entry.count_ = readValue<uint32_t>(stream, mustSwap);
 
-          // Read the value
-          const uint32_t valueSize = entry.bytes();
+          const size_t valueSize = entry.bytes();
           entry.values_.resize(valueSize);
           if (valueSize <= sizeof(uint32_t)) {
             // Value fits in 4 bytes, read directly
@@ -667,13 +875,18 @@ namespace TiffCraft {
 
       const std::map<Tag, Entry>& entries() const { return entries_; }
 
-      const Entry& getEntry(Tag tag,
-        std::string errorMessage = "Entry not found") const {
-        auto it = entries_.find(tag);
-        if (it == entries_.end()) {
-          throw std::runtime_error(errorMessage);
+      std::optional<Entry> get(Tag tag) const {
+        if (auto it = entries_.find(tag); it != entries_.end()) {
+          return it->second;
         }
-        return it->second;
+        return std::nullopt;
+      }
+
+      const Entry& getEntry(Tag tag) const {
+        if (auto it = entries_.find(tag); it != entries_.end()) {
+          return it->second;
+        }
+        throw std::runtime_error{"Entry not found"};
       }
 
       static IFD read(std::istream& stream, bool mustSwap = false) {
@@ -756,23 +969,27 @@ namespace TiffCraft {
 
     static ImageData readImageStrips(std::istream& stream, const IFD& ifd) {
       std::vector<uint32_t> stripOffsets, stripByteCounts;
-      { //copy offsets
-        const auto& entry = ifd.getEntry(Tag::StripOffsets, "StripOffsets entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), stripOffsets);
+      if (auto entry = ifd.get(Tag::StripOffsets); entry.has_value()) {
+        // Copy offsets
+        stripOffsets = entry->vector<uint32_t>();
+      } else {
+        throw std::runtime_error{"StripOffsets entry not found in IFD"};
       }
-      { //copy byte counts
-        const auto& entry = ifd.getEntry(Tag::StripByteCounts, "StripByteCounts entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), stripByteCounts);
+      if (auto entry = ifd.get(Tag::StripByteCounts); entry.has_value()) {
+        // Copy byte counts
+        stripByteCounts = entry->vector<uint32_t>();
+      } else {
+        throw std::runtime_error{"StripByteCounts entry not found in IFD"};
       }
       if (stripOffsets.size() != stripByteCounts.size()) {
-        throw std::runtime_error("Mismatch between number of StripOffsets and StripByteCounts");
+        throw std::runtime_error{"Mismatch between number of StripOffsets and StripByteCounts"};
       }
       ImageData imageData;
       for (size_t i = 0; i < stripOffsets.size(); ++i) {
         const uint32_t offset = stripOffsets[i];
         const uint32_t byteCount = stripByteCounts[i];
         if (offset < 8 || byteCount == 0) {
-          throw std::runtime_error("Invalid strip offset or byte count");
+          throw std::runtime_error{"Invalid strip offset or byte count"};
         }
         imageData.emplace_back(byteCount);
         readAt(stream, offset, imageData.back().data(), byteCount);
@@ -782,23 +999,27 @@ namespace TiffCraft {
 
     static ImageData readImageTiles(std::istream& stream, const IFD& ifd) {
       std::vector<uint32_t> tileOffsets, tileByteCounts;
-      { //copy offsets
-        const auto& entry = ifd.getEntry(Tag::TileOffsets, "TileOffsets entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), tileOffsets);
+      if (auto entry = ifd.get(Tag::TileOffsets); entry.has_value()) {
+        // Copy offsets
+        tileOffsets = entry->vector<uint32_t>();
+      } else {
+        throw std::runtime_error{"TileOffsets entry not found in IFD"};
       }
-      { //copy byte counts
-        const auto& entry = ifd.getEntry(Tag::TileByteCounts, "TileByteCounts entry not found in IFD");
-        copyVector<uint32_t>(entry.type(), entry.values(), entry.count(), tileByteCounts);
+      if (auto entry = ifd.get(Tag::TileByteCounts); entry.has_value()) {
+        // Copy byte counts
+        tileByteCounts = entry->vector<uint32_t>();
+      } else {
+        throw std::runtime_error{"TileByteCounts entry not found in IFD"};
       }
       if (tileOffsets.size() != tileByteCounts.size()) {
-        throw std::runtime_error("Mismatch between number of TileOffsets and TileByteCounts");
+        throw std::runtime_error{"Mismatch between number of TileOffsets and TileByteCounts"};
       }
       ImageData imageData;
       for (size_t i = 0; i < tileOffsets.size(); ++i) {
         const uint32_t offset = tileOffsets[i];
         const uint32_t byteCount = tileByteCounts[i];
         if (offset < 8 || byteCount == 0) {
-          throw std::runtime_error("Invalid tile offset or byte count");
+          throw std::runtime_error{"Invalid tile offset or byte count"};
         }
         imageData.emplace_back(byteCount);
         readAt(stream, offset, imageData.back().data(), byteCount);

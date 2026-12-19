@@ -1,0 +1,155 @@
+// BSD 2-Clause License
+// Copyright (c) 2026 Daniel Moreno
+//
+// Crash-only defect regression cases.
+//
+// Each case is compiled into its own executable (see tests/CMakeLists.txt) so
+// that an out-of-bounds access, a SIGFPE, or a huge allocation fails only that
+// case and leaves the rest of the suite running.
+//
+// Contract used by every case: after the defect is fixed the operation must
+// reject the input with `std::runtime_error` (or, where noted, with
+// `std::invalid_argument`), or handle it correctly.  `run()` returns true
+// when the input was handled correctly (rejected or accepted) and false when
+// the defect is still present (the operation completed without rejecting).
+// The process then exits 0 or 1 accordingly.  If it crashes, the test runner
+// records the crash as a failure.
+//
+// Which case is built is selected with one of the DEFECT_CRASH_CASE_* macros.
+
+#include <tiffcraft/TiffCraft.hpp>
+
+#include "defectTestUtils.hpp"
+
+#include <cstdint>
+#include <iostream>
+#include <new>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace TiffCraft;
+
+namespace {
+
+#if defined(DEFECT_CRASH_CASE_entry_overflow)
+
+  // TC-01: Entry::bytes() is computed in uint32_t and overflows.
+  //
+  // The single RATIONAL entry declares count = 0x20000001.  Multiplying by
+  // the 8-byte RATIONAL size wraps to 8, so Entry::read allocates an 8-byte
+  // value buffer but swapArray still iterates over 0x20000001 elements.
+  //
+  // Expected after fix: Entry::read detects the overflow and throws
+  // std::runtime_error.  Current behaviour: out-of-bounds read/write in
+  // swapArray.
+  bool run() {
+    std::string tiff;
+    defect::put16(tiff, 0x4949); // "II"
+    defect::put16(tiff, 42);
+    defect::put32(tiff, 8);      // first IFD offset
+
+    defect::put16(tiff, 1);      // one entry
+    defect::put16(tiff, 0x011A); // XResolution
+    defect::put16(tiff, 5);      // RATIONAL
+    defect::put32(tiff, 0x20000001u); // count
+    defect::put32(tiff, 26);     // value offset, just after the IFD
+    defect::put32(tiff, 0);      // next IFD offset
+
+    for (int i = 0; i < 8; ++i) {
+      tiff.push_back(static_cast<char>(i));
+    }
+
+    std::stringstream stream(tiff);
+    const TiffImage image = TiffImage::read(stream);
+    (void)image;
+    return false; // defect present: completed without rejecting
+  }
+
+#elif defined(DEFECT_CRASH_CASE_zero_width)
+
+  // TC-05: zero image/tile dimensions caused a division by zero.
+  //
+  // getRectSize returns a zero tile width when ImageWidth is zero (the tile
+  // width defaults to the image width).  copyImageData then evaluated
+  // roundUpDiv(0, 0).
+  //
+  // Expected after fix: the operation completes without crashing.  The
+  // intentional current behaviour is to accept zero-sized images and produce
+  // an empty result (see CHANGELOG: "Zero-sized images ... export as empty
+  // images instead"), so an empty image is the accepted outcome here.
+  bool run() {
+    const std::string tiff = defect::buildTiff({
+      defect::shortField(0x0100, { 0 }), // ImageWidth = 0
+      defect::shortField(0x0101, { 1 }), // ImageLength
+      defect::shortField(0x0102, { 8 }), // BitsPerSample
+      defect::shortField(0x0103, { 1 }), // Compression = none
+      defect::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
+      defect::longField (0x0111, { }),   // StripOffsets (generated)
+      defect::shortField(0x0115, { 1 }), // SamplesPerPixel
+      defect::shortField(0x0116, { 1 }), // RowsPerStrip
+      defect::longField (0x0117, { }),   // StripByteCounts (generated)
+    }, {
+      defect::bytes({ 0 }),
+    });
+
+    std::stringstream stream(tiff);
+    TiffExporterAny exporter;
+    load(stream, std::ref(exporter), LoadParams{ .ifdIndex = uint16_t{0} });
+    if (exporter.image().isEmpty()) {
+      return true; // accepted as an empty image, no crash
+    }
+    std::cerr << "defect present: zero-width image produced non-empty output\n";
+    return false;
+  }
+
+#elif defined(DEFECT_CRASH_CASE_tagvalue_empty)
+
+  // TC-07: TagValue::value() indexes without a bounds check.
+  //
+  // BitsPerSample accepts an empty container (its constructor loops over the
+  // values and so performs no validation), after which value() reads index 0
+  // of an empty vector.
+  //
+  // Expected after fix: value() throws std::runtime_error for an out-of-range
+  // index.  Current behaviour: out-of-bounds read of the vector storage.
+  bool run() {
+    BitsPerSample bitsPerSample(std::vector<std::uint16_t>{});
+    const int value = bitsPerSample.value();
+    std::cerr << "BitsPerSample::value() returned " << value
+              << " for an empty container\n";
+    return false;
+  }
+
+#else
+#  error "No DEFECT_CRASH_CASE_* macro was defined"
+#endif
+
+} // namespace
+
+int main() {
+  try {
+    if (!run()) {
+      std::cerr << "defect present: operation completed without rejecting input\n";
+      return 1;
+    }
+    return 0;
+  }
+  catch (const std::invalid_argument& ex) {
+    std::cout << "rejected with invalid_argument: " << ex.what() << "\n";
+    return 0;
+  }
+  catch (const std::runtime_error& ex) {
+    std::cout << "rejected with runtime_error: " << ex.what() << "\n";
+    return 0;
+  }
+  catch (const std::bad_alloc&) {
+    std::cerr << "wrong exception type (expected runtime_error): bad_alloc\n";
+    return 1;
+  }
+  catch (const std::exception& ex) {
+    std::cerr << "wrong exception type (expected runtime_error): "
+              << ex.what() << "\n";
+    return 1;
+  }
+}

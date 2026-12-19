@@ -48,7 +48,7 @@ void saveImage(const std::string& filename, const Image& image);
 
 int run(int argc, char* argv[]) {
   if (argc < 2) {
-    std::cerr << "Usage: " << argv[0] << " <input.tif> [output.tif]" << std::endl;
+    std::cerr << "Usage: " << argv[0] << " <input.tif> [output.png]" << std::endl;
     return 1;
   }
 
@@ -132,6 +132,11 @@ Image convertImageTo8Bits(Image image)
   }
 
   return image8;
+}
+
+template <typename T>
+inline int toInt(T value) {
+  return TiffCraft::checkedCast<int>(value);
 }
 
 void saveImage(const std::string& filename, const Image& image)

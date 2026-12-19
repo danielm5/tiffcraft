@@ -156,7 +156,7 @@ std::ostream& write_IFD(
     if (entry.bytes() > 4) {
       // If the entry value does not fit in 4 bytes, we need to write it at a later offset
       offsets.emplace_back(nextOffset);
-      nextOffset += entry.bytes();
+      nextOffset += checkedCast<uint32_t>(entry.bytes());
     }
     else {
       // If the entry value fits in 4 bytes, we can write it directly
@@ -192,8 +192,8 @@ TEST_CASE("TiffImage Header class") {
       {
         if ((std::endian::native == std::endian::little && bo == 0x4D4D) // "MM" big-endian
           || (std::endian::native == std::endian::big && bo == 0x4949)) { // "II" little-endian
-          magicNumber = TiffCraft::compat::byteswap(magicNumber);
-          firstIFDOffset = TiffCraft::compat::byteswap(firstIFDOffset);
+          magicNumber = TiffCraft::byteswap(magicNumber);
+          firstIFDOffset = TiffCraft::byteswap(firstIFDOffset);
         }
       }
 

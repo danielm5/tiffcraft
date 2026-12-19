@@ -35,7 +35,6 @@
 
 #include <tiffcraft/TiffStdOut.hpp>
 
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <iostream>
@@ -50,25 +49,20 @@ namespace {
   using TiffCraft::TiffImage;
 
   // Read the first integer value of an entry without assuming its TIFF type.
-  bool firstValue(const TiffImage::IFD& ifd, Tag tag, std::uint32_t& out) {
-    if (!ifd.entries().contains(tag)) {
-      return false;
-    }
-    const auto& entry = ifd.getEntry(tag);
-    switch (entry.type()) {
-      case Type::SHORT:
-        out = entry.values<std::uint16_t>()[0];
+  bool firstValue(const TiffImage::IFD& ifd, Tag tag, uint32_t& out) {
+    if (ifd.entries().contains(tag))
+    {
+      const auto values = ifd.getEntry(tag).vector<uint32_t>();
+      if (!values.empty()) {
+        out = values[0];
         return true;
-      case Type::LONG:
-        out = entry.values<std::uint32_t>()[0];
-        return true;
-      default:
-        return false;
+      }
     }
+    return false;
   }
 
   std::string firstValueString(const TiffImage::IFD& ifd, Tag tag) {
-    std::uint32_t value = 0;
+    uint32_t value = 0;
     if (!firstValue(ifd, tag, value)) {
       return "n/a";
     }
@@ -77,12 +71,12 @@ namespace {
 
   // Format the first integer value followed by a human-readable name, if known.
   std::string firstValueWithName(const TiffImage::IFD& ifd, Tag tag,
-                                 std::string_view (*name)(std::uint16_t)) {
-    std::uint32_t value = 0;
+                                 std::string_view (*name)(uint16_t)) {
+    uint32_t value = 0;
     if (!firstValue(ifd, tag, value)) {
       return "n/a";
     }
-    const std::string_view description = name(static_cast<std::uint16_t>(value));
+    const std::string_view description = name(static_cast<uint16_t>(value));
     const std::string number = std::to_string(value);
     if (description.empty()) {
       return number;
@@ -97,7 +91,7 @@ namespace {
     }
     const auto& entry = ifd.getEntry(tag);
     std::string result;
-    const auto append = [&result](std::uint32_t value) {
+    const auto append = [&result](uint32_t value) {
       if (!result.empty()) {
         result += ", ";
       }
@@ -105,12 +99,12 @@ namespace {
     };
     switch (entry.type()) {
       case Type::SHORT:
-        for (const auto value : entry.values<std::uint16_t>()) {
+        for (const auto value : entry.values<uint16_t>()) {
           append(value);
         }
         break;
       case Type::LONG:
-        for (const auto value : entry.values<std::uint32_t>()) {
+        for (const auto value : entry.values<uint32_t>()) {
           append(value);
         }
         break;
@@ -145,12 +139,12 @@ namespace {
     std::uint64_t total = 0;
     switch (entry.type()) {
       case Type::SHORT:
-        for (const auto value : entry.values<std::uint16_t>()) {
+        for (const auto value : entry.values<uint16_t>()) {
           total += value;
         }
         break;
       case Type::LONG:
-        for (const auto value : entry.values<std::uint32_t>()) {
+        for (const auto value : entry.values<uint32_t>()) {
           total += value;
         }
         break;
