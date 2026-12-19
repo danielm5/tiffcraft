@@ -859,17 +859,16 @@ namespace TiffCraft
       const UnaryOp& op)
     {
       constexpr size_t bitsPerSrcPixel = 8 * sizeof(SrcType);
-      const auto* src = rectData.data();
-      const auto* srcEnd = rectData.data() + rectData.size();
-
-      const size_t bytesPerRow = checkedMul(rectSize.width, channels * sizeof(SrcType));
+      const size_t rowBits = checkedMul(rectSize.width, channels, bitsPerSample);
+      const size_t bytesPerRow = checkedMul(sizeof(SrcType), roundUpDiv(rowBits, bitsPerSrcPixel));
       if (stride < bytesPerRow) {
         throw std::runtime_error{
           "Source rectangle stride is smaller than expected: " +
           std::to_string(stride) + " < " + std::to_string(bytesPerRow)};
       }
 
-      const size_t requiredSrcBytes = checkedMul(rectSize.height, stride);
+      const size_t requiredSrcBytes =
+        checkedSum(checkedMul(rectSize.height - 1, stride), bytesPerRow);
       if (rectData.size() < requiredSrcBytes) {
         throw std::runtime_error{
           "Source rectangle data is smaller than expected: " +
@@ -881,37 +880,36 @@ namespace TiffCraft
 
       using ValueType = std::invoke_result_t<UnaryOp, DstType>;
 
-      const size_t dstRowStride = image.rowStride / sizeof(ValueType);
-      const size_t dstColStride = image.colStride / sizeof(ValueType);
-      const size_t dstChanStride = image.chanStride / sizeof(ValueType);
-      const size_t dstPlaneStride = dstRowStride * image.height;
-      auto* dst = image.dataPtr<ValueType>()
-        + dstPlane * dstPlaneStride
-        + dstY * dstRowStride
-        + dstX * dstColStride;
+      constexpr size_t valueSize = sizeof(ValueType);
+      const size_t dstRowStride = roundUpDiv(image.rowStride, valueSize);
+      const size_t dstColStride = roundUpDiv(image.colStride, valueSize);
+      const size_t dstChanStride = roundUpDiv(image.chanStride, valueSize);
+      const size_t dstPlaneStride = checkedMul(dstRowStride, image.height);
+      const size_t dstOffset = checkedSum(
+        checkedMul(dstPlane, dstPlaneStride),
+        checkedMul(dstY, dstRowStride),
+        checkedMul(dstX, dstColStride));
+      if (dstOffset * valueSize >= image.data.size()) {
+        throw std::runtime_error{
+          "Destination offset is out of bounds: " +
+          std::to_string(dstOffset * valueSize) + " >= " +
+          std::to_string(image.data.size())};
+      }
 
-      const auto* srcRow = src;
-      auto* dstRow = dst;
+      const auto* src = rectData.data();
+      auto* dst = image.dataPtr<ValueType>() + dstOffset;
 
       auto loop = [&](auto processor) {
         for (size_t row = 0; row < rectSize.height; ++row) {
-          if (src >= srcEnd) {
-            // We've reached the end of the source tile
-            throw std::runtime_error("Unexpected end of source tile");
-          }
-          srcRow = src;
-          dstRow = dst;
+          const auto* srcRow = src + row * stride;
+          auto* dstRow = dst + row * dstRowStride;
           for (size_t col = 0; col < rectSize.width; ++col) {
-            auto* dstChan = dstRow;
+            auto* dstCol = dstRow + col * dstColStride;
             for (size_t chan = 0; chan < channels; ++chan) {
-              DstType value = processor();
-              *dstChan = std::invoke(op, value);
-              dstChan += dstChanStride;
+              auto* dstChan = dstCol + chan * dstChanStride;
+              *dstChan = std::invoke(op, DstType{processor(srcRow)});
             }
-            dstRow += dstColStride;
           }
-          src += stride;
-          dst += dstRowStride;
           // flush partial words when the row is complete
           if (countAvail > 0) {
             countAvail = 0;
@@ -920,50 +918,60 @@ namespace TiffCraft
         }
       };
 
-      auto process_word = [&]() -> DstType {
-        DstType value = *reinterpret_cast<const SrcType*>(&(*srcRow));
-        srcRow += sizeof(SrcType);
-        if (!equalsHostByteOrder) {
-          value = swap(value);
-        }
-        return value;
-      };
+      using SrcRowType = const std::byte*;
 
-      auto process_bits = [&]() -> DstType {
-        size_t count = 0;
-        DstType value = 0;
-        while (count < bitsPerSample) {
-          // make sure we have some bits available
-          if (countAvail == 0) {
-            if (srcRow + sizeof(SrcType) > srcEnd) {
-              throw std::runtime_error("Unexpected end of source tile");
+      auto process_word =
+        [&]<typename Transform>(SrcRowType& srcRow, Transform transform) -> DstType {
+          SrcType value;
+          std::memcpy(&value, srcRow, sizeof(value));
+          srcRow += sizeof(value);
+          return transform(value);
+        };
+
+      auto process_bits =
+        [&]<typename Transform>(SrcRowType& srcRow, Transform transform) -> DstType {
+          size_t count = 0;
+          DstType value = 0;
+          while (count < bitsPerSample) {
+            // make sure we have some bits available
+            if (countAvail == 0) {
+              std::memcpy(&bitsAvail, srcRow, sizeof(bitsAvail));
+              srcRow += sizeof(bitsAvail);
+              bitsAvail = transform(bitsAvail);
+              countAvail = bitsPerSrcPixel;
             }
-            bitsAvail = *reinterpret_cast<const SrcType*>(&(*srcRow));
-            srcRow += sizeof(SrcType);
-            if (!equalsHostByteOrder) {
-              bitsAvail = swap(bitsAvail);
-            }
-            countAvail = bitsPerSrcPixel;
+            // consume available bits
+            const size_t n = std::min(bitsPerSample - count, countAvail);
+            value <<= n;
+            value |= (bitsAvail >> (bitsPerSrcPixel - n));
+            count += n;
+            // update available bits
+            countAvail -= n;
+            bitsAvail <<= n;
           }
-          // consume available bits
-          const size_t n = std::min(bitsPerSample - count, countAvail);
-          value <<= n;
-          value |= (bitsAvail >> (bitsPerSrcPixel - n));
-          count += n;
-          // update available bits
-          countAvail -= n;
-          bitsAvail <<= n;
+          assert(count == bitsPerSample);
+          return value;
+        };
+
+      auto run_loop = [&]<typename Process>(Process process) {
+        if (equalsHostByteOrder) {
+          loop([&](SrcRowType& srcRow) {
+            return process(srcRow, std::identity{});
+          });
+        } else {
+          auto swapper = [&](SrcType value) -> SrcType { return swap(value); };
+          loop([&](SrcRowType& srcRow) {
+            return process(srcRow, swapper);
+          });
         }
-        assert(count == bitsPerSample);
-        return value;
       };
 
       if (bitsPerSample == bitsPerSrcPixel) {
         // Fast path: bits per sample matches source pixel size
-        loop(process_word);
+        run_loop(process_word);
       } else {
         // Slow path: bits per sample does not match source pixel size
-        loop(process_bits);
+        run_loop(process_bits);
       }
     }
 

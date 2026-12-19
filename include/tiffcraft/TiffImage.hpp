@@ -283,7 +283,7 @@ namespace TiffCraft {
   //! \return The sum of a and b.
   //! \throw std::overflow_error if the addition would overflow.
   template <typename T>
-  T checkedAdd(T a, T b) {
+  T checkedSum(T a, T b) {
     if (b > 0 ? a > std::numeric_limits<T>::max() - b
               : a < std::numeric_limits<T>::lowest() - b) {
       throw std::overflow_error{"integer overflow"};
@@ -304,6 +304,19 @@ namespace TiffCraft {
       throw std::overflow_error{"integer overflow"};
     }
     return a * b;
+  }
+
+  //! \brief Safely add multiple integers, throwing an exception on overflow.
+  //! \tparam T The integer type.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \param[in] args The remaining integers to add.
+  //! \return The sum of all the integers.
+  //! \throw std::overflow_error if the addition would overflow.
+  template <typename T, typename... Args>
+  requires std::is_integral_v<T>
+  T checkedSum(T a, T b, Args... args) {
+    return checkedSum(checkedSum(a, b), args...);
   }
 
   //! \brief Safely multiply multiple integers, throwing an exception on overflow.
