@@ -862,6 +862,20 @@ namespace TiffCraft
       const auto* src = rectData.data();
       const auto* srcEnd = rectData.data() + rectData.size();
 
+      const size_t bytesPerRow = checkedMul(rectSize.width, channels * sizeof(SrcType));
+      if (stride < bytesPerRow) {
+        throw std::runtime_error{
+          "Source rectangle stride is smaller than expected: " +
+          std::to_string(stride) + " < " + std::to_string(bytesPerRow)};
+      }
+
+      const size_t requiredSrcBytes = checkedMul(rectSize.height, stride);
+      if (rectData.size() < requiredSrcBytes) {
+        throw std::runtime_error{
+          "Source rectangle data is smaller than expected: " +
+          std::to_string(rectData.size()) + " < " + std::to_string(requiredSrcBytes)};
+      }
+
       size_t countAvail = 0;
       SrcType bitsAvail = 0;
 
@@ -907,9 +921,6 @@ namespace TiffCraft
       };
 
       auto process_word = [&]() -> DstType {
-        if (srcRow + sizeof(SrcType) > srcEnd) {
-          throw std::runtime_error("Unexpected end of source tile");
-        }
         DstType value = *reinterpret_cast<const SrcType*>(&(*srcRow));
         srcRow += sizeof(SrcType);
         if (!equalsHostByteOrder) {
