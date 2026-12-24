@@ -45,13 +45,34 @@ namespace {
   bool contains(const std::string& text, const std::string& fragment) {
     return text.find(fragment) != std::string::npos;
   }
+
+#if defined(__cpp_lib_bit_cast) && __cpp_lib_bit_cast >= 201806L
+  using std::bit_cast;
+#else
+  template<class To, class From>
+  std::enable_if_t<sizeof(To) == sizeof(From) &&
+                  std::is_trivially_copyable_v<From> &&
+                  std::is_trivially_copyable_v<To>,
+                  To>
+  // constexpr support needs compiler magic
+  bit_cast(const From& src) noexcept
+  {
+      static_assert(std::is_trivially_constructible_v<To>,
+          "This implementation additionally requires "
+          "destination type to be trivially constructible");
+
+      To dst;
+      std::memcpy(&dst, &src, sizeof(To));
+      return dst;
+  }
+#endif
 }
 
 TEST_CASE("toString(Tag) maps known tags and formats unknown tags") {
   CHECK(toString(Tag::ImageWidth) == "ImageWidth");
   CHECK(toString(Tag::PhotometricInterpretation) == "PhotometricInterpretation");
   CHECK(toString(Tag::Null) == "Null");
-  CHECK(toString(std::bit_cast<Tag>(uint16_t{0xFFFF})) == "0xFFFF");
+  CHECK(toString(bit_cast<Tag>(uint16_t{0xFFFF})) == "0xFFFF");
 }
 
 TEST_CASE("toString(Type) maps every type and formats unknown types") {
@@ -67,7 +88,7 @@ TEST_CASE("toString(Type) maps every type and formats unknown types") {
   CHECK(toString(Type::SRATIONAL) == "SRATIONAL");
   CHECK(toString(Type::FLOAT) == "FLOAT");
   CHECK(toString(Type::DOUBLE) == "DOUBLE");
-  CHECK(toString(std::bit_cast<Type>(uint16_t{0xFFFF})) == "!UNKNOWN");
+  CHECK(toString(bit_cast<Type>(uint16_t{0xFFFF})) == "!UNKNOWN");
 }
 
 TEST_CASE("photometricInterpretationName") {

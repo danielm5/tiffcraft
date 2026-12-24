@@ -1,0 +1,55 @@
+name: Build and Test (macOS)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]  # on pull requests to main branch
+
+  workflow_dispatch: # manually trigger the workflow
+    inputs:
+      runner:
+        description: Runner
+        required: true
+        type: choice
+        default: macos-26
+        options:
+          - macos-15          # macOS 15 (Sequoia) - arm64
+          - macos-15-intel    # macOS 15 (Sequoia) - x64
+          - macos-26          # macOS 26 (Tahoe) - arm64
+          - macos-26-intel    # macOS 26 (Tahoe) - x64
+
+# (*) Only "standard" runners are free, see:
+#
+#  - https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job?utm_source=chatgpt.com#standard-github-hosted-runners-for-public-repositories
+#
+# For a list of standard runners for public repositories.
+
+permissions:
+  checks: write
+  actions: read
+  contents: read
+
+jobs:
+  build-macos:
+    name: macOS-Build (clang-ninja-release)
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+
+    env:
+      PRESET_NAME: clang-ninja-release
+      PRESET_BIN_DIR: build/release
+
+    steps:
+    - name: Checkout source code
+      uses: actions/checkout@v7.0.1
+
+    - name: Checkout submodules
+      run: git submodule update --init --recursive
+
+    - name: Cmake configure
+      run: cmake --preset ${{ env.PRESET_NAME }}
+    - name: Cmake build
+      run: cmake --build ${{ env.PRESET_BIN_DIR }} -j
+
+    - name: Run Tests
+      run: ctest --test-dir ${{ env.PRESET_BIN_DIR }} --output-on-failure

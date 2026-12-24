@@ -156,7 +156,7 @@ std::ostream& write_IFD(
     if (entry.bytes() > 4) {
       // If the entry value does not fit in 4 bytes, we need to write it at a later offset
       offsets.emplace_back(nextOffset);
-      nextOffset += entry.bytes();
+      nextOffset += checkedCast<uint32_t>(entry.bytes());
     }
     else {
       // If the entry value fits in 4 bytes, we can write it directly
@@ -192,8 +192,8 @@ TEST_CASE("TiffImage Header class") {
       {
         if ((std::endian::native == std::endian::little && bo == 0x4D4D) // "MM" big-endian
           || (std::endian::native == std::endian::big && bo == 0x4949)) { // "II" little-endian
-          magicNumber = TiffCraft::compat::byteswap(magicNumber);
-          firstIFDOffset = TiffCraft::compat::byteswap(firstIFDOffset);
+          magicNumber = TiffCraft::byteswap(magicNumber);
+          firstIFDOffset = TiffCraft::byteswap(firstIFDOffset);
         }
       }
 
@@ -582,7 +582,7 @@ TEST_CASE("Malformed TIFF input") {
     // Entry::read does not divide rationals, so reading the image must not throw
     TiffImage image = TiffImage::read(stream);
     REQUIRE(image.ifds().size() == 1);
-    CHECK_THROWS_AS(TiffExporter::getVec<int>(image.ifds()[0], Tag::XResolution), std::runtime_error);
+    CHECK_THROWS_AS(image.ifds()[0].get(Tag::XResolution)->vector<int>(), std::runtime_error);
   }
 }
 
@@ -599,7 +599,7 @@ TEST_CASE("LONG ImageWidth fixtures") {
     REQUIRE(widthIt != entries.end());
     CHECK(widthIt->second.type() == Type::LONG);
     CHECK(widthIt->second.values<uint32_t>()[0] == expectedWidth);
-    // LONG entries do not fit the 16-bit accessor (documents the D6 defect class)
+    // LONG entries do not fit the 16-bit accessor
     CHECK_THROWS_AS(widthIt->second.values<uint16_t>(), std::runtime_error);
 
     const auto lengthIt = entries.find(Tag::ImageLength);

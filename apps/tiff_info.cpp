@@ -1,4 +1,4 @@
-// Copyright (c) 2025 Daniel Moreno
+// Copyright (c) 2025-2026 Daniel Moreno
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -35,13 +35,13 @@
 
 #include <tiffcraft/TiffStdOut.hpp>
 
-#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <iostream>
 #include <string>
 #include <string_view>
 #include <vector>
+#include <numeric>
 
 namespace {
 
@@ -50,25 +50,19 @@ namespace {
   using TiffCraft::TiffImage;
 
   // Read the first integer value of an entry without assuming its TIFF type.
-  bool firstValue(const TiffImage::IFD& ifd, Tag tag, std::uint32_t& out) {
-    if (!ifd.entries().contains(tag)) {
-      return false;
-    }
-    const auto& entry = ifd.getEntry(tag);
-    switch (entry.type()) {
-      case Type::SHORT:
-        out = entry.values<std::uint16_t>()[0];
+  bool firstValue(const TiffImage::IFD& ifd, Tag tag, uint32_t& out) {
+    if (const auto entry = ifd.get(tag)) {
+      const auto values = entry->vector<uint32_t>();
+      if (!values.empty()) {
+        out = values.front();
         return true;
-      case Type::LONG:
-        out = entry.values<std::uint32_t>()[0];
-        return true;
-      default:
-        return false;
+      }
     }
+    return false;
   }
 
   std::string firstValueString(const TiffImage::IFD& ifd, Tag tag) {
-    std::uint32_t value = 0;
+    uint32_t value = 0;
     if (!firstValue(ifd, tag, value)) {
       return "n/a";
     }
@@ -77,12 +71,12 @@ namespace {
 
   // Format the first integer value followed by a human-readable name, if known.
   std::string firstValueWithName(const TiffImage::IFD& ifd, Tag tag,
-                                 std::string_view (*name)(std::uint16_t)) {
-    std::uint32_t value = 0;
+                                 std::string_view (*name)(uint16_t)) {
+    uint32_t value = 0;
     if (!firstValue(ifd, tag, value)) {
       return "n/a";
     }
-    const std::string_view description = name(static_cast<std::uint16_t>(value));
+    const std::string_view description = name(static_cast<uint16_t>(value));
     const std::string number = std::to_string(value);
     if (description.empty()) {
       return number;
@@ -92,40 +86,25 @@ namespace {
 
   // Some tags (e.g. BitsPerSample) hold one value per sample.
   std::string allValuesString(const TiffImage::IFD& ifd, Tag tag) {
-    if (!ifd.entries().contains(tag)) {
-      return "n/a";
-    }
-    const auto& entry = ifd.getEntry(tag);
     std::string result;
-    const auto append = [&result](std::uint32_t value) {
-      if (!result.empty()) {
-        result += ", ";
+    if (const auto entry = ifd.get(tag)) {
+      const auto values = entry->vector<int>();
+      for (const auto value : values) {
+        if (!result.empty()) {
+          result += ", ";
+        }
+        result += std::to_string(value);
       }
-      result += std::to_string(value);
-    };
-    switch (entry.type()) {
-      case Type::SHORT:
-        for (const auto value : entry.values<std::uint16_t>()) {
-          append(value);
-        }
-        break;
-      case Type::LONG:
-        for (const auto value : entry.values<std::uint32_t>()) {
-          append(value);
-        }
-        break;
-      default:
-        return "n/a";
     }
     return result.empty() ? "n/a" : result;
   }
 
   std::string layoutString(const TiffImage::IFD& ifd) {
-    if (ifd.entries().contains(Tag::TileOffsets)) {
-      return "tiles (count " + std::to_string(ifd.getEntry(Tag::TileOffsets).count()) + ")";
+    if (const auto entry = ifd.get(Tag::TileOffsets)) {
+      return "tiles (count " + std::to_string(entry->count()) + ")";
     }
-    if (ifd.entries().contains(Tag::StripOffsets)) {
-      return "strips (count " + std::to_string(ifd.getEntry(Tag::StripOffsets).count()) + ")";
+    if (const auto entry = ifd.get(Tag::StripOffsets)) {
+      return "strips (count " + std::to_string(entry->count()) + ")";
     }
     return "n/a";
   }
@@ -137,27 +116,15 @@ namespace {
     } else if (ifd.entries().contains(Tag::TileByteCounts)) {
       countTag = Tag::TileByteCounts;
     }
-    if (countTag == Tag::Null) {
-      return "n/a";
+    if (countTag != Tag::Null) {
+      if (const auto entry = ifd.get(countTag)) {
+        const auto values = entry->vector<size_t>();
+        size_t total = std::accumulate(values.begin(), values.end(), size_t{0},
+          [](size_t a, size_t b) { return TiffCraft::checkedSum<size_t>(a, b); });
+        return std::to_string(total);
+      }
     }
-
-    const auto& entry = ifd.getEntry(countTag);
-    std::uint64_t total = 0;
-    switch (entry.type()) {
-      case Type::SHORT:
-        for (const auto value : entry.values<std::uint16_t>()) {
-          total += value;
-        }
-        break;
-      case Type::LONG:
-        for (const auto value : entry.values<std::uint32_t>()) {
-          total += value;
-        }
-        break;
-      default:
-        return "n/a";
-    }
-    return std::to_string(total);
+    return "n/a";
   }
 
 } // namespace
