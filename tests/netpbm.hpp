@@ -1,5 +1,5 @@
 // BSD 2-Clause License
-// Copyright (c) 2025 Daniel Moreno
+// Copyright (c) 2025-2026 Daniel Moreno
 //
 // Redistribution and use in source and binary forms, with or without
 // modification, are permitted provided that the following conditions are met:
@@ -36,6 +36,8 @@
 #include <sstream>
 #include <cstdint>
 #include <numeric>
+#include <limits>
+#include <span>
 #include <type_traits>
 
 namespace netpbm {
@@ -76,6 +78,68 @@ namespace netpbm {
 
   template <typename T>
   inline constexpr bool is_rgb_v = is_rgb<T>::value;
+
+  template<typename T>
+  void readAsciiPixels(std::istream& file, std::span<T> pixels) {
+
+    // Read the entire file into a string
+    std::string data;
+    const auto currPos = file.tellg();
+    file.seekg(0, std::ios::end);
+    const auto endPos = file.tellg();
+    if (currPos < 0 || endPos < currPos) {
+      throw std::runtime_error{"Failed to determine file size"};
+    }
+    data.resize(static_cast<size_t>(endPos - currPos));
+    file.seekg(currPos);
+    file.read(data.data(), static_cast<std::streamsize>(data.size()));
+
+    const char* cursor = data.data();
+    const char* end = cursor + data.size();
+
+    auto skipSeparator = [&cursor, end]() {
+      for (;;) {
+        while (cursor != end &&
+               (*cursor == ' ' || *cursor == '\t' || *cursor == '\r' ||
+                *cursor == '\n' || *cursor == '\v' || *cursor == '\f')) {
+          ++cursor;
+        }
+        if (cursor == end || *cursor != '#') {
+          break;
+        }
+        while (cursor != end && *cursor != '\r' && *cursor != '\n') {
+          ++cursor;
+        }
+      }
+    };
+
+    auto readNumber = [&cursor, end, &skipSeparator]() {
+      skipSeparator();
+      if (cursor == end) {
+        throw std::runtime_error{"Unexpected end of pixel data"};
+      }
+
+      unsigned long value = 0;
+      const char* start = cursor;
+      while (cursor != end && *cursor >= '0' && *cursor <= '9') {
+        value = value * 10 + static_cast<unsigned>(*cursor - '0');
+        ++cursor;
+      }
+      if (cursor == start) {
+        throw std::runtime_error{"Invalid ASCII pixel data"};
+      }
+      return value;
+    };
+
+    for (T& pixel : pixels) {
+      pixel = static_cast<T>(readNumber());
+    }
+
+    skipSeparator();
+    if (cursor != end) {
+      throw std::runtime_error{"Unexpected extra pixel data"};
+    }
+  }
 
   template <typename PixelType>
   Image<PixelType> read(const std::string& filename) {
@@ -148,11 +212,10 @@ namespace netpbm {
 
     // Read pixel data
     std::vector<PixelType> pixels;
-    pixels.reserve(width * height);
+    pixels.resize(width * height);
     if constexpr (is_rgb_v<PixelType>) {
       if (isBinary) {
         // Read binary PPM
-        pixels.resize(width * height);
         file.read(reinterpret_cast<char*>(pixels.data()),
                   static_cast<size_t>(width) * height * sizeof(PixelType));
         if (!file) {
@@ -160,22 +223,21 @@ namespace netpbm {
         }
       } else {
         // Read ASCII PPM
-        unsigned long int r, g, b;
-        while (file >> r >> g >> b) {
-          pixels.push_back(PixelType{
-            static_cast<typename PixelType::value_type>(r),
-            static_cast<typename PixelType::value_type>(g),
-            static_cast<typename PixelType::value_type>(b)});
-        }
+        using Channel = typename PixelType::value_type;
+        auto* channels = reinterpret_cast<Channel*>(pixels.data());
+        readAsciiPixels<Channel>(
+          file, std::span<Channel>{channels, pixels.size() * 3});
+      }
+    } else if constexpr (std::is_same_v<PixelType, bool>) {
+      // Read ASCII PBM
+      std::vector<uint8_t> values(pixels.size());
+      readAsciiPixels<uint8_t>(file, std::span<uint8_t>{values});
+      for (size_t i = 0; i < pixels.size(); ++i) {
+        pixels[i] = values[i] != 0;
       }
     } else {
-      unsigned long int gray;
-      while (file >> gray) {
-          pixels.push_back(static_cast<PixelType>(gray));
-      }
-    }
-    if (pixels.size() != static_cast<size_t>(width) * height) {
-      throw std::runtime_error{"Pixel count does not match image size"};
+      // Read ASCII PGM
+      readAsciiPixels<PixelType>(file, std::span{pixels.data(), pixels.size()});
     }
 
     return {width, height, maxval, std::move(pixels)};

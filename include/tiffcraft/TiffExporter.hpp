@@ -54,8 +54,11 @@
 #include "TiffImage.hpp"
 #include "TiffCompression.hpp"
 
+#include <initializer_list>
 #include <functional>
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <numeric>
 #include <string>
 #include <array>
@@ -68,6 +71,9 @@ namespace TiffCraft
   struct Vec2 { T x, y; };
 
   using Vec2i = Vec2<int>;
+
+  //! \brief A 2-dimensional size with size_t components.
+  using Size2 = Vec2<size_t>;
 
   //! \brief Image data structure to hold pixel data and metadata.
   //!
@@ -103,6 +109,7 @@ namespace TiffCraft
     //! \param[in] channels The number of color channels (default is 1).
     //! \param[in] isPlanar Whether the image is planar (default is false).
     //! \return The created Image.
+    //! \throw std::overflow_error if the buffer size computation overflows.
     //!
     //! This function creates an Image with the specified dimensions and pixel
     //! format. This includes allocating the pixel data buffer and setting the
@@ -112,18 +119,23 @@ namespace TiffCraft
     static Image make(size_t width, size_t height, size_t channels = 1, bool isPlanar = false)
     {
       constexpr size_t sT = static_cast<size_t>(sizeof(T));
+      size_t rowStride, colStride, chanStride;
       if (isPlanar) {
-        return Image{
-          width, height, channels,              // width, height, channels
-          width * sT,  sT, width * height * sT, // strides: row, column, channel
-          sT * 8,                               // bit depth
-          std::vector<std::byte>(width * height * channels * sT) };
+        rowStride = checkedMul(width, sT);
+        colStride = sT;
+        chanStride = checkedMul(width, height, sT);
+      } else {
+        rowStride = checkedMul(width, channels, sT);
+        colStride = checkedMul(channels, sT);
+        chanStride = sT;
       }
+      const size_t bitDepth = sT * 8;
+      const size_t dataSize = checkedMul(width, height, channels, sT);
       return Image{
-        width, height, channels,                   // width, height, channels
-        width * channels * sT,  channels * sT, sT, // strides: row, column, channel
-        sT * 8,                                    // bit depth
-        std::vector<std::byte>(width * height * channels * sT) };
+        width, height, channels,            // width, height, channels
+        rowStride, colStride, chanStride,   // strides: row, column, channel
+        bitDepth,                           // bit depth
+        std::vector<std::byte>(dataSize) };
     }
 
     //! \brief Create an Image with the specified dimensions and pixel format.
@@ -133,8 +145,9 @@ namespace TiffCraft
     //! \param[in] isPlanar Whether the image is planar (default is false).
     //! \return The created Image.
     //!
-    //! Same as `make(int width, int height, int channels, bool isPlanar)`, but
-    //! takes a `RectSize` struct instead of separate width and height parameters.
+    //! Same as `make<T>(size_t width, size_t height, size_t channels, bool
+    //! isPlanar)`, but takes a `RectSize` struct instead of separate width and
+    //! height parameters.
     template <typename T>
     static Image make(const RectSize& rectSize, int channels = 1, bool isPlanar = false)
     {
@@ -213,11 +226,27 @@ namespace TiffCraft
   };
   static_assert(sizeof(YCbCr) == 3, "YCbCr size must be 3 bytes");
 
+  //! \brief Exception class for cases where a tag value cannot be determined.
+  //!
+  //! Tag values are determined either from IFD entries or from default values.
+  //! If neither is available, this exception is thrown to indicate that the tag
+  //! value cannot be determined.
+  class CannotDetermineTagValue : public std::runtime_error
+  {
+  public:
+    explicit CannotDetermineTagValue(const std::string& tag)
+      : std::runtime_error{"Cannot determine tag value for: " + tag} {}
+  };
+
+  //! \brief Exception class for cases where a format is not supported.
+  //!
+  //! This exception is thrown by the exporters when they encounter a TIFF
+  //! format that they do not support.
   class FormatNotSupportedError : public std::runtime_error
   {
   public:
     explicit FormatNotSupportedError(const std::string& format)
-      : std::runtime_error("Format not supported: " + format) {}
+      : std::runtime_error{"Format not supported: " + format} {}
   };
 
   template <Tag valueTag, typename ContainerType = std::array<uint8_t, 1>>
@@ -231,7 +260,12 @@ namespace TiffCraft
     TagValue(Type value) : TagValue{Container{std::move(value)}} {}
     TagValue(Container values) : values_{std::move(values)} {}
     size_t size() const { return values_.size(); }
-    Type value(size_t index = 0) const { return values_[index]; }
+    Type value(size_t index = 0) const {
+      if (index >= values_.size()) {
+        throw std::runtime_error("Tag value index out of range");
+      }
+      return values_[index];
+    }
     const Container& values() const { return values_; }
     Container& values() { return values_; }
     const Type* data() const { return values_.data(); }
@@ -264,6 +298,12 @@ namespace TiffCraft
   struct TagLong : public TagArray<valueTag, uint32_t, N> {
     // Inherit constructors from TagArray
     using TagArray<valueTag, uint32_t, N>::TagArray;
+  };
+
+  struct PhotometricInterpretation : public TagShort<Tag::PhotometricInterpretation> {
+    constexpr static Type defaultValue = 1;
+    PhotometricInterpretation(Type value = defaultValue) : TagShort{Container{std::move(value)}} {}
+    PhotometricInterpretation(Container values) : TagShort{std::move(values)} {}
   };
 
   class ImageWidth  : public TagLong<Tag::ImageWidth>  { using TagLong::TagLong; };
@@ -307,6 +347,42 @@ namespace TiffCraft
     }
   };
 
+  //! \brief Tag value class for SampleFormat (one value per channel).
+  //!
+  //! Valid values are 1 (unsigned integer), 2 (signed integer), 3 (IEEE FP),
+  //! and 4 (undefined). When the tag is absent, one default value (1) is used
+  //! per SamplesPerPixel, or a single 1 if SamplesPerPixel is also absent.
+  struct SampleFormat : public TagVector<Tag::SampleFormat, uint16_t> {
+    constexpr static Type defaultValue = 1;
+    SampleFormat(Container vec = Container{defaultValue}) : TagVector{std::move(vec)} {
+      for (const auto& v : values()) {
+        if (v < 1 || v > 4) {
+          throw std::invalid_argument{"Invalid SampleFormat value"};
+        }
+      }
+    }
+    static SampleFormat makeFromIFD(const TiffImage::IFD& ifd)
+    {
+      Container vec{defaultValue};
+      if (auto entry = ifd.get(tag)) {
+        // Tag found, copy the values to the value object
+        vec.resize(entry->count());
+        entry->template copyAs<Type>(vec.data());
+      } else if ((entry = ifd.get(Tag::SamplesPerPixel))) { // intentional assignment within conditional
+        // SamplesPerPixel tag found, use its value to create a default SampleFormat
+        const auto samplesPerPixel = entry->vector<typename SamplesPerPixel::Type>();
+        if (samplesPerPixel.size() != 1) {
+          throw std::runtime_error{"Invalid SamplesPerPixel value"};
+        }
+        vec.resize(samplesPerPixel.front());
+        std::fill(vec.begin(), vec.end(), defaultValue);
+      } else {
+        /* use default value */
+      }
+      return SampleFormat{std::move(vec)};
+    }
+  };
+
   struct BitsPerSample : public TagVector<Tag::BitsPerSample, uint16_t> {
     constexpr static Type defaultValue = 1;
     BitsPerSample(Container vec = Container{defaultValue}) : TagVector{std::move(vec)} {
@@ -315,6 +391,26 @@ namespace TiffCraft
           throw std::invalid_argument{"Invalid BitsPerSample value"};
         }
       }
+    }
+    static BitsPerSample makeFromIFD(const TiffImage::IFD& ifd)
+    {
+      Container vec{defaultValue};
+      if (auto entry = ifd.get(tag)) {
+        // Tag found, copy the values to the value object
+        vec.resize(entry->count());
+        entry->template copyAs<Type>(vec.data());
+      } else if ((entry = ifd.get(Tag::SamplesPerPixel))) { // intentional assignment within conditional
+        // SamplesPerPixel tag found, use its value to create a default BitsPerSample
+        const auto samplesPerPixel = entry->vector<typename SamplesPerPixel::Type>();
+        if (samplesPerPixel.size() != 1) {
+          throw std::runtime_error{"Invalid SamplesPerPixel value"};
+        }
+        vec.resize(samplesPerPixel.front());
+        std::fill(vec.begin(), vec.end(), defaultValue);
+      } else {
+        /* use default value */
+      }
+      return BitsPerSample{std::move(vec)};
     }
   };
 
@@ -331,6 +427,16 @@ namespace TiffCraft
     bool isPlanar() const { return value() == Planar; }
   };
 
+  struct FillOrder : public TagShort<Tag::FillOrder> {
+    constexpr static Type defaultValue = 1;
+    FillOrder(Type value = defaultValue) : FillOrder{Container{std::move(value)}} {}
+    FillOrder(Container values) : TagShort{std::move(values)} {
+      if (value() < 1 || value() > 2) {
+        throw std::invalid_argument{"Invalid FillOrder value"};
+      }
+    }
+  };
+
   struct Compression : public TagShort<Tag::Compression> {
     constexpr static Type None = 1, defaultValue = None;
     constexpr static Type PackBits = 32773;
@@ -338,6 +444,11 @@ namespace TiffCraft
     Compression(Container values) : TagShort{std::move(values)} {}
     bool isUncompressed() const { return value() == None; }
     bool isPackBits() const { return value() == PackBits; }
+  };
+
+  //! \brief Tag value class for ColorMap (three 16-bit tables: red, green, blue).
+  struct ColorMap : public TagVector<Tag::ColorMap, uint16_t> {
+    using TagVector::TagVector;
   };
 
   struct YCbCrPositioning : public TagShort<Tag::YCbCrPositioning> {
@@ -361,9 +472,13 @@ namespace TiffCraft
         }
       }
       const Type sum = value(0) + value(1) + value(2);
-      if (sum < 0.999f || sum > 1.001f) {
+      if (!std::isfinite(sum) || sum < 0.999f || sum > 1.001f) {
         throw std::invalid_argument{
           "Invalid YCbCrCoefficients value: coefficients must sum to 1"};
+      }
+      if (green() == 0.0f) {
+        throw std::invalid_argument{
+          "Invalid YCbCrCoefficients value: green coefficient must be non-zero"};
       }
     }
     Type red() const { return value(0); }
@@ -406,6 +521,48 @@ namespace TiffCraft
   };
   using ReferenceBlackWhiteYCbCr = ReferenceBlackWhite<0.0f, 255.0f, 128.0f, 255.0f, 128.0f, 255.0f>;
 
+  //! \brief Validates that all elements in an entry are equal to a specified
+  //!        value, or to each other if no value is specified.
+  //! \tparam T The type of the elements in the entry.
+  //! \tparam N The expected number of elements in the entry (default is 0,
+  //!         meaning any size).
+  template <typename T, size_t N = 0>
+  class AllEqual
+  {
+    std::optional<T> value_ = std::nullopt;
+  public:
+    //! \brief Default constructor for AllEqual.
+    //!
+    //! This constructor creates an AllEqual object that checks if all elements
+    //! in an entry are equal to each other.
+    AllEqual() = default;
+
+    //! \brief Constructor for AllEqual with a specified value.
+    //! \param[in] value The value to compare against.
+    //!
+    //! This constructor creates an AllEqual object that checks if all elements
+    //! in an entry are equal to the specified value.
+    AllEqual(T value) : value_{std::move(value)} {}
+
+    //! \brief Checks that an entry has the expected number of elements and that
+    //!        all elements are equal to the specified value or to each other.
+    //! \tparam Value The type of the entry to check.
+    //! \param[in] v The entry to check.
+    //! \return true if validation passes, false otherwise.
+    template <typename Value>
+    bool operator()(const Value& v) const {
+      if (N > 0 && v.size() != N) {
+        return false;
+      }
+      if (v.size() == 0) {
+        return true;
+      }
+      if (value_.has_value()) {
+        return v.allEqual(value_.value());
+      }
+      return v.allEqual(v.value());
+    }
+  };
 
   // Base class for TIFF exporters
   class TiffExporter
@@ -427,58 +584,7 @@ namespace TiffCraft
     virtual void operator()(
       const TiffImage::Header& header,
       const TiffImage::IFD& ifd,
-      TiffImage::ImageData imageData) = 0;
-
-    //! \brief Copies the values from a TIFF entry to a destination buffer of
-    //!        the requested type.
-    //! \tparam DstType The destination type to convert the values to.
-    //! \param[in] entry The TIFF entry containing the values.
-    //! \param[out] dst The destination buffer to copy the values to.
-    //! \throw std::runtime_error if the source type is rational and any
-    //!                           denominator is zero.
-    //!
-    //! This function is used to convert the values from a TIFF entry to a
-    //! destination buffer of the requested type. Values are converted from the
-    //! source type to the destination type, possibly loosing precision. The
-    //! destination buffer must be large enough to hold the converted values.
-    //!
-    template <typename DstType>
-    static void copy(const TiffImage::IFD::Entry& entry, DstType* dst)
-    {
-      return dispatchType(entry.type(), [&, entry]<Type type>() {
-        using SrcType = TypeTraits_t<type>;
-        const auto* values = reinterpret_cast<const SrcType*>(entry.values());
-        for (size_t i = 0; i < entry.count(); ++i) {
-          if constexpr (is_rational_v<SrcType>) {
-            if (values[i].denominator == 0) {
-              throw std::runtime_error{
-                "Rational value with zero denominator in TIFF entry"};
-            }
-            const auto numerator = static_cast<DstType>(values[i].numerator);
-            const auto denominator = static_cast<DstType>(values[i].denominator);
-            dst[i] = numerator / denominator;
-          }
-          else {
-            dst[i] = static_cast<DstType>(values[i]);
-          }
-        }
-      });
-    }
-
-    //! \brief Gets a TIFF entry from an IFD by tag.
-    //! \param[in] ifd The IFD containing the entry.
-    //! \param[in] tag The tag to look for.
-    //! \return An optional containing the TIFF entry if found, or std::nullopt
-    //!         if not found.
-    static std::optional<TiffImage::IFD::Entry> getEntry(
-      const TiffImage::IFD& ifd, Tag tag)
-    {
-      auto it = ifd.entries().find(tag);
-      if (it != ifd.entries().end()) {
-        return it->second;
-      }
-      return std::nullopt;
-    }
+      const TiffImage::ImageData& imageData) = 0;
 
     //! \brief Checks if a TIFF entry exists in an IFD by tag.
     //! \tparam Value The type of the value to check. Must be a TagValue
@@ -488,20 +594,24 @@ namespace TiffCraft
     template <typename Value>
     static bool has(const TiffImage::IFD& ifd)
     {
-      return getEntry(ifd, Value::tag).has_value();
+      return ifd.get(Value::tag).has_value();
     }
 
     //! \brief Gets a value from a TIFF entry as a specific type.
     //! \tparam Value The type of the value to get. Must be a TagValue
     //!               specialization.
     //! \param[in] ifd The IFD containing the entry.
-    //! \return The value from the TIFF entry, or a default-constructed value if
-    //!         the tag is not found.
+    //! \return The value from the TIFF entry, or a default value (from
+    //!         `Value::makeFromIFD` or the default constructor) if the tag is
+    //!         not found.
+    //! \throw CannotDetermineTagValue if the tag is not found and no default
+    //!        value is available.
+    //! \throw std::runtime_error if the entry does not hold the expected
+    //!        number of values or a value cannot be converted.
     template <typename Value>
     static Value get(const TiffImage::IFD& ifd)
     {
-      auto entry = getEntry(ifd, Value::tag);
-      if (entry.has_value()) {
+      if (auto entry = ifd.get(Value::tag)) {
         // Tag found, copy the values to the value object
         typename Value::Container values;
         if constexpr (requires { values.resize(entry->count()); }) {
@@ -509,173 +619,137 @@ namespace TiffCraft
         }
         if (entry->count() != values.size()) {
           throw std::runtime_error{
-            "Expected " + std::to_string(values.size()) +
+            "Expected " + std::to_string(entry->count()) +
             " values for tag " + std::to_string(static_cast<int>(Value::tag))};
         }
-        copy<typename Value::Type>(*entry, values.data());
+        entry->template copyAs<typename Value::Type>(values.data());
         return Value{std::move(values)};
       }
-      if constexpr (requires { Value{}; }) {
+      if constexpr (requires { Value::makeFromIFD(ifd); }) {
+        // If the Value type can be constructed from an IFD, return it
+        return Value::makeFromIFD(ifd);
+      } else if constexpr (requires { Value{}; }) {
         // If the Value type can be default-constructed, return a default value
         return Value{};
       } else {
         // Otherwise, throw an exception indicating that the required tag was
         // not found
-        throw std::runtime_error{"Required tag not found"};
+        throw CannotDetermineTagValue{"Required tag not found"};
       }
     }
 
-    //! \brief Copies the values from a TIFF entry to a vector of the requested
-    //!        type.
-    //! \param[in] ifd The IFD containing the entry.
-    //! \param[in] tag The tag to look for.
-    //! \param[in] defaultValue An optional default value to return if the tag
-    //!                         is not found.
-    //! \return A vector of integers containing the values from the TIFF entry.
-    //! \throw std::runtime_error if the tag is not found and no default value
-    //!        is provided, or if the source type is rational and any
-    //!        denominator is zero.
-    template <typename DstType>
-    static std::vector<DstType> getVec(const TiffImage::IFD& ifd, Tag tag,
-      std::optional<std::vector<DstType>> defaultValue = std::nullopt)
+    //! \brief Requires that a TIFF entry satisfies a given validator function.
+    //! \tparam Value The type of the value to check. Must be a TagValue
+    //!               specialization.
+    //! \tparam Validator A callable type that takes a Value and returns a bool.
+    //! \param[in] ifd The IFD where to look for the entry.
+    //! \param[in] validator A callable that checks if the value satisfies a
+    //!                      certain condition. It should return true if the
+    //!                      value is valid, and false otherwise.
+    //! \throw FormatNotSupportedError
+    //!        if the entry does not exist and it does not have a default value,
+    //!        or if the validator returns false for the value.
+    //! \note If the entry does not exist in the given IFD, its default value
+    //!       will be used if it has one.
+    template <typename Value, typename Validator>
+    static void require(const TiffImage::IFD& ifd, Validator&& validator)
     {
-      auto entry = getEntry(ifd, tag);
-      if (!entry.has_value()) {
-        // Tag not found, return default value if provided
-        if (defaultValue.has_value()) {
-          return defaultValue.value();
+      try {
+        const auto value = get<Value>(ifd);
+        if (!validator(value)) {
+          throw FormatNotSupportedError{
+            "Required " + std::to_string(static_cast<int>(Value::tag)) +
+            " value not satisfied"};
         }
-        throw std::runtime_error{
-          "Tag not found: " + std::to_string(static_cast<int>(tag))};
+      } catch (const CannotDetermineTagValue&) {
+        throw FormatNotSupportedError{
+          "Required " + std::to_string(static_cast<int>(Value::tag)) +
+          " value not found and no default value available"};
       }
-      std::vector<DstType> v(entry->count());
-      copy<DstType>(*entry, v.data());
-      return v;
     }
 
-    //! \brief Gets one value from a TIFF entry as an integer.
-    //! \param[in] ifd The IFD containing the entry.
-    //! \param[in] tag The tag to look for.
-    //! \param[in] defaultValue An optional default value to return if the tag
-    //!                         is not found.
-    //! \return The integer value from the TIFF entry, or the default value if
-    //!         not found.
-    //! \throw std::runtime_error if the tag is not found and no default value
-    //!        is provided, or if the entry contains more than one value.
-    template <typename DstType>
-    static DstType getValue(const TiffImage::IFD& ifd, Tag tag,
-      std::optional<DstType> defaultValue = std::nullopt)
+    //! \brief Requires that all values in a TIFF entry are equal to each other.
+    //! \tparam Value The type of the value to check. Must be a TagValue
+    //!               specialization.
+    //! \tparam N The expected number of values in the entry (default is 0, which
+    //!           means any number of values is allowed).
+    //! \param[in] ifd The IFD where to look for the entry.
+    //! \throw FormatNotSupportedError
+    //!        if the entry does not exist and it does not have a default value,
+    //!        or if the number of values is not equal to N (if N > 0), or if
+    //!        not all values are equal to each other.
+    template <typename Value, size_t N = 0>
+    static void requireAllEqual(const TiffImage::IFD& ifd)
     {
-      std::optional<std::vector<DstType>> defaultValueVec;
-      if (defaultValue.has_value()) {
-        defaultValueVec = std::vector<DstType>{ defaultValue.value() };
+      require<Value>(ifd, AllEqual<typename Value::Type, N>{});
+    }
+
+    //! \brief Requires that all values in a TIFF entry are equal to a specified
+    //!        value.
+    //! \tparam Value The type of the value to check. Must be a TagValue
+    //!               specialization.
+    //! \tparam N The expected number of values in the entry (default is 0, which
+    //!           means any number of values is allowed).
+    //! \param[in] ifd The IFD where to look for the entry.
+    //! \param[in] requiredValue The value that all values in the entry must be
+    //!                          equal to.
+    //! \throw FormatNotSupportedError
+    //!        if the entry does not exist and it does not have a default value,
+    //!        or if the number of values is not equal to N (if N > 0), or if not
+    //!        all values are equal to the specified requiredValue.
+    template <typename Value, size_t N = 0>
+    static void requireAllEqual(const TiffImage::IFD& ifd,
+                                typename Value::Type requiredValue)
+    {
+      require<Value>(ifd, AllEqual<typename Value::Type, N>{requiredValue});
+    }
+
+    //! \brief Requires that a TIFF entry has a specific value.
+    //! \tparam Value The type of the value to check. Must be a TagValue
+    //!               specialization.
+    //! \param[in] ifd The IFD where to look for the entry.
+    //! \param[in] requiredValue The value that the entry must be equal to.
+    //! \throw FormatNotSupportedError
+    //!        if the entry does not exist and it does not have a default value,
+    //!        or if the entry has more than one value, or if the entry's value
+    //!        is not equal to the specified requiredValue.
+    template <typename Value>
+    static void requireEqual(const TiffImage::IFD& ifd,
+                             typename Value::Type requiredValue)
+    {
+      require<Value>(ifd, AllEqual<typename Value::Type, 1>{requiredValue});
+    }
+
+    //! \brief Requires that a TIFF entry has one of the specified values.
+    //! \tparam Value The type of the value to check. Must be a TagValue
+    //!               specialization.
+    //! \param[in] ifd The IFD where to look for the entry.
+    //! \param[in] requiredValues An initializer list of values, one of which
+    //!                           the entry must match.
+    //! \throw FormatNotSupportedError
+    //!        if the entry does not exist and it does not have a default value,
+    //!        or if the entry has more than one value, or if the entry's value
+    //!        does not match any of the specified requiredValues.
+    template <typename Value>
+    static void requireAnyOf(const TiffImage::IFD& ifd,
+                             std::initializer_list<typename Value::Type> requiredValues)
+    {
+      try {
+        const auto value = get<Value>(ifd);
+        for (const auto& requiredValue : requiredValues) {
+          if (value.allEqual(requiredValue)) {
+            return; // Found a matching value, return successfully
+          }
+        }
       }
-      auto v = getVec<DstType>(ifd, tag, defaultValueVec);
-      if (v.size() != 1) {
-        throw std::runtime_error{"Expected a single value for integer tag"};
+      catch (const CannotDetermineTagValue&) {
+        throw FormatNotSupportedError{
+          "Required " + std::to_string(static_cast<int>(Value::tag)) +
+          " value not found and no default value available"};
       }
-      return v[0];
-    }
-
-    //! \brief Requires that a TIFF entry has a specific value, throwing an
-    //!        exception if it does not.
-    //! \tparam Comp A comparison functor to compare the actual and required
-    //!              values. Defaults to std::equal_to<>.
-    //! \param[in] ifd The IFD containing the entry.
-    //! \param[in] tag The tag to look for.
-    //! \param[in] defaultValue An optional default value to return if the tag
-    //!                         is not found.
-    //! \param[in] requiredValue The value that is required for the entry.
-    //! \param[in] comp A comparison functor to compare the actual and required
-    //!                 values. Defaults to std::equal_to<>.
-    //! \return The actual value of the entry if it matches the required value.
-    //! \throw FormatNotSupportedError if the actual value does not match the
-    //!        required value.
-    template <typename Comp = std::equal_to<>>
-    static int require(
-      const TiffImage::IFD& ifd, Tag tag, std::optional<int> defaultValue,
-      int requiredValue, Comp&& comp = {})
-    {
-      const int value = getValue<int>(ifd, tag, defaultValue);
-      if (!comp(value, requiredValue)) {
-        throw FormatNotSupportedError(
-          "Unsupported " + std::to_string(static_cast<int>(tag)) +
-          " value: " + std::to_string(value) +
-          ", expected: " + std::to_string(requiredValue));
-      }
-      return value;
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static int requireSamplesPerPixel(
-      const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
-    {
-      return require(ifd, Tag::SamplesPerPixel, 1, requiredValue, comp);
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static int requirePhotometricInterpretation(
-      const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
-    {
-      return require(ifd, Tag::PhotometricInterpretation, std::nullopt, requiredValue, comp);
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static int requireCompression(
-      const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
-    {
-      return require(ifd, Tag::Compression, 1, requiredValue, comp);
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static int requireBitsPerSample(
-      const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
-    {
-      return require(ifd, Tag::BitsPerSample, std::nullopt, requiredValue, comp);
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static std::vector<int> requireBitsPerSample(
-      const TiffImage::IFD& ifd, const std::vector<int>& requiredValue,
-      Comp&& comp = {})
-    {
-      auto bitsPerSample = getVec<int>(ifd, Tag::BitsPerSample);
-      if (!comp(bitsPerSample, requiredValue)) {
-        throw FormatNotSupportedError("Unsupported bits per sample");
-      }
-      return bitsPerSample;
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static int requireFillOrder(
-      const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
-    {
-      return require(ifd, Tag::FillOrder, 1, requiredValue, comp);
-    }
-
-    template <typename Comp = std::equal_to<>>
-    static int requirePlanarConfiguration(
-      const TiffImage::IFD& ifd, int requiredValue, Comp&& comp = {})
-    {
-      return require(ifd, Tag::PlanarConfiguration, 1, requiredValue, comp);
-    }
-
-    static size_t getWidth(const TiffImage::IFD& ifd)
-    {
-      return getValue<size_t>(ifd, Tag::ImageWidth);
-    }
-
-    static size_t getHeight(const TiffImage::IFD& ifd)
-    {
-      return getValue<size_t>(ifd, Tag::ImageLength);
-    }
-
-    static std::vector<int> getBitsPerSample(const TiffImage::IFD& ifd)
-    {
-      if (ifd.entries().contains(Tag::BitsPerSample)) {
-        return getVec<int>(ifd, Tag::BitsPerSample);
-      }
-      return { 1 }; // default value if missing
+      throw FormatNotSupportedError{
+        "Required " + std::to_string(static_cast<int>(Value::tag)) +
+        " value not satisfied: none of the required values matched"};
     }
 
     //! \brief Get the rectangle size for the image in the IFD.
@@ -685,7 +759,8 @@ namespace TiffCraft
     //! \return A RectSize struct containing the width and height of the image
     //!         rectangle.
     //! \throw std::runtime_error if only one of TileWidth or TileLength is
-    //!        present.
+    //!        present, or if ImageWidth or ImageLength is missing for a
+    //!        stripped image.
     //! \throw std::invalid_argument if RowsPerStrip is zero for a stripped
     //!        image or if any tile dimension is zero.
     //!
@@ -713,10 +788,7 @@ namespace TiffCraft
       }
 
       if (isTiled) {
-        const auto tileWidth = get<TileWidth>(ifd).value();
-        const auto tileHeight = get<TileLength>(ifd).value();
-        return { static_cast<size_t>(tileWidth),
-                 static_cast<size_t>(tileHeight) };
+        return { get<TileWidth>(ifd).value(), get<TileLength>(ifd).value() };
       }
 
       if (!has<ImageWidth>(ifd) || !has<ImageLength>(ifd)) {
@@ -727,6 +799,9 @@ namespace TiffCraft
       const auto imageWidth = get<ImageWidth>(ifd).value();
       const auto imageHeight = get<ImageLength>(ifd).value();
       const auto rowsPerStrip = get<RowsPerStrip>(ifd).value();
+      if (rowsPerStrip == 0) {
+        throw std::invalid_argument("RowsPerStrip must be greater than zero");
+      }
       const auto rectHeight = std::min(rowsPerStrip, imageHeight);
       return { static_cast<size_t>(imageWidth),
                static_cast<size_t>(rectHeight) };
@@ -745,8 +820,8 @@ namespace TiffCraft
       const auto rectSize = getRectSize(ifd, &isTiled);
 
       // Create a destination image with the information from the source IFD
-      const size_t imageWidth = getWidth(ifd);
-      const size_t imageHeight =  getHeight(ifd);
+      const size_t imageWidth = get<ImageWidth>(ifd).value();
+      const size_t imageHeight = get<ImageLength>(ifd).value();
       const size_t samplesPerPixel = get<SamplesPerPixel>(ifd).value();
       const bool isPlanar = get<PlanarConfiguration>(ifd).isPlanar();
 
@@ -823,20 +898,32 @@ namespace TiffCraft
       // Rectangle number and dimensions
       const size_t rectAcross = roundUpDiv(width, rectSize.width);
       const size_t rectDown = roundUpDiv(height, rectSize.height);
-      const size_t rectsInPlane = rectAcross * rectDown;
-      const size_t rectsInImage = rectAcross * rectDown * planes;
+      const size_t rectsInPlane = checkedMul(rectAcross, rectDown);
+      const size_t rectsInImage = checkedMul(rectAcross, rectDown, planes);
       if (rectsInImage != imageData.size()) {
         throw std::invalid_argument{
           "Mismatch between expected number of rectangles and image data"};
       }
       auto getRect = [&](size_t plane, size_t rectY, size_t rectX) -> const auto& {
-        return imageData[plane * rectsInPlane + rectY * rectAcross + rectX];
+        const auto rectIndex =
+          checkedSum(checkedMul(plane, rectsInPlane), checkedMul(rectY, rectAcross), rectX);
+        if (rectIndex >= imageData.size()) {
+          throw std::out_of_range{
+            "Rectangle index out of range: " + std::to_string(rectIndex) +
+            " >= " + std::to_string(imageData.size())};
+        }
+        return imageData[rectIndex];
       };
 
       // Calculate an unpacked rectangle row stride in bytes
-      const auto bitsPerSample = get<BitsPerSample>(ifd).value();
+      const auto bitsPerSampleField = get<BitsPerSample>(ifd);
+      const auto bitsPerSample = bitsPerSampleField.value();
+      if (!bitsPerSampleField.allEqual(bitsPerSample)) {
+        throw std::runtime_error{
+          "BitsPerSample values are not equal for all channels"};
+      }
       const size_t rectStride = roundUpDiv(
-        rectSize.width * channels * bitsPerSample, 8);
+        checkedMul(rectSize.width, channels, bitsPerSample), 8);
 
       // Calculate the maximum source and destination values
       constexpr size_t maxDstValue = std::numeric_limits<DstType>::max();
@@ -914,46 +1001,92 @@ namespace TiffCraft
       size_t dstY,                            // destination row
       const UnaryOp& op)
     {
+      if (rectSize.width == 0 || rectSize.height == 0 || channels == 0) {
+        // No data to copy, return early
+        return;
+      }
       constexpr size_t bitsPerSrcPixel = 8 * sizeof(SrcType);
-      const auto* src = rectData.data();
-      const auto* srcEnd = rectData.data() + rectData.size();
+      const size_t rowBits = checkedMul(rectSize.width, channels, bitsPerSample);
+      const size_t bytesPerRow = checkedMul(sizeof(SrcType), roundUpDiv(rowBits, bitsPerSrcPixel));
+      if (stride < bytesPerRow) {
+        throw std::runtime_error{
+          "Source rectangle stride is smaller than expected: " +
+          std::to_string(stride) + " < " + std::to_string(bytesPerRow)};
+      }
+
+      const size_t requiredSrcBytes =
+        checkedSum(checkedMul(rectSize.height - 1, stride), bytesPerRow);
+      if (rectData.size() < requiredSrcBytes) {
+        throw std::runtime_error{
+          "Source rectangle data is smaller than expected: " +
+          std::to_string(rectData.size()) + " < " + std::to_string(requiredSrcBytes)};
+      }
 
       size_t countAvail = 0;
       SrcType bitsAvail = 0;
 
       using ValueType = std::invoke_result_t<UnaryOp, DstType>;
+      constexpr size_t valueSize = sizeof(ValueType);
 
-      const size_t dstRowStride = image.rowStride / sizeof(ValueType);
-      const size_t dstColStride = image.colStride / sizeof(ValueType);
-      const size_t dstChanStride = image.chanStride / sizeof(ValueType);
-      const size_t dstPlaneStride = dstRowStride * image.height;
-      auto* dst = image.dataPtr<ValueType>()
-        + dstPlane * dstPlaneStride
-        + dstY * dstRowStride
-        + dstX * dstColStride;
+      // Convert a byte stride to an element stride, but only require divisibility
+      // when that stride is actually used for addressing.
+      auto toElementStride = [&](size_t byteStride, bool used) -> size_t {
+        if (!used) {
+          return 0;
+        }
+        if (byteStride % valueSize != 0) {
+          throw std::runtime_error{
+            "Destination image strides must be multiples of the destination value size"};
+        }
+        return byteStride / valueSize;
+      };
 
-      const auto* srcRow = src;
-      auto* dstRow = dst;
+      const bool usesRowStride = rectSize.height > 1 || dstY != 0 || dstPlane != 0;
+      const bool usesColStride = rectSize.width > 1 || dstX != 0;
+      const bool usesChanStride = channels > 1;
+
+      const size_t dstRowStride  = toElementStride(image.rowStride,  usesRowStride);
+      const size_t dstColStride  = toElementStride(image.colStride,  usesColStride);
+      const size_t dstChanStride = toElementStride(image.chanStride, usesChanStride);
+
+      const size_t dstPlaneStride = checkedMul(dstRowStride, image.height);
+      const size_t dstOffset = checkedSum(
+        checkedMul(dstPlane, dstPlaneStride),
+        checkedMul(dstY, dstRowStride),
+        checkedMul(dstX, dstColStride));
+
+      const size_t dstRowBytes = checkedSum(
+        checkedMul(rectSize.width - 1, dstColStride),
+        checkedMul(channels - 1, dstChanStride));
+
+      // Only meaningful when rows are actually addressed; an unused rowStride
+      // was normalized to 0 above.
+      if (usesRowStride && dstRowBytes >= dstRowStride) {
+        throw std::runtime_error{"Invalid destination strides"};
+      }
+
+      const size_t dstLastElement = checkedSum(
+        dstOffset,
+        checkedMul(rectSize.height - 1, dstRowStride),
+        dstRowBytes);
+      if (dstLastElement >= image.dataSize<ValueType>()) {
+        throw std::runtime_error{"Destination rectangle data is smaller than expected"};
+      }
+
+      const auto* src = rectData.data();
+      auto* dst = image.dataPtr<ValueType>() + dstOffset;
 
       auto loop = [&](auto processor) {
         for (size_t row = 0; row < rectSize.height; ++row) {
-          if (src >= srcEnd) {
-            // We've reached the end of the source tile
-            throw std::runtime_error("Unexpected end of source tile");
-          }
-          srcRow = src;
-          dstRow = dst;
+          const auto* srcRow = src + row * stride;
+          auto* dstRow = dst + row * dstRowStride;
           for (size_t col = 0; col < rectSize.width; ++col) {
-            auto* dstChan = dstRow;
+            auto* dstCol = dstRow + col * dstColStride;
             for (size_t chan = 0; chan < channels; ++chan) {
-              DstType value = processor();
-              *dstChan = std::invoke(op, value);
-              dstChan += dstChanStride;
+              auto* dstChan = dstCol + chan * dstChanStride;
+              *dstChan = std::invoke(op, DstType{processor(srcRow)});
             }
-            dstRow += dstColStride;
           }
-          src += stride;
-          dst += dstRowStride;
           // flush partial words when the row is complete
           if (countAvail > 0) {
             countAvail = 0;
@@ -962,53 +1095,80 @@ namespace TiffCraft
         }
       };
 
-      auto process_word = [&]() -> DstType {
-        DstType value = *reinterpret_cast<const SrcType*>(&(*srcRow));
-        srcRow += sizeof(SrcType);
-        if (!equalsHostByteOrder) {
-          value = swap(value);
-        }
-        return value;
-      };
+      using SrcRowType = const std::byte*;
 
-      auto process_bits = [&]() -> DstType {
-        size_t count = 0;
-        DstType value = 0;
-        while (count < bitsPerSample) {
-          // make sure we have some bits available
-          if (countAvail == 0) {
-            bitsAvail = *reinterpret_cast<const SrcType*>(&(*srcRow));
-            srcRow += sizeof(SrcType);
-            if (!equalsHostByteOrder) {
-              bitsAvail = swap(bitsAvail);
+      // The process lambdas consume one source sample from the row pointed to
+      // by srcRow and return it as a DstType.  Each takes a `transform` callable
+      // that is applied to the raw source value; when the source byte order
+      // differs from the host's, that transform is the byte swapper, otherwise
+      // it is std::identity.  Passing the transform in as a template parameter
+      // (rather than branching on equalsHostByteOrder inside the loop) lets the
+      // compiler inline the identity/swap and keep the hot sample loop free of
+      // a per-sample branch.
+      auto process_word =
+        [&]<typename Transform>(SrcRowType& srcRow, Transform transform) -> DstType {
+          SrcType value;
+          std::memcpy(&value, srcRow, sizeof(value));
+          srcRow += sizeof(value);
+          return transform(value);
+        };
+
+      auto process_bits =
+        [&]<typename Transform>(SrcRowType& srcRow, Transform transform) -> DstType {
+          size_t count = 0;
+          DstType value = 0;
+          while (count < bitsPerSample) {
+            // make sure we have some bits available
+            if (countAvail == 0) {
+              std::memcpy(&bitsAvail, srcRow, sizeof(bitsAvail));
+              srcRow += sizeof(bitsAvail);
+              bitsAvail = transform(bitsAvail);
+              countAvail = bitsPerSrcPixel;
             }
-            countAvail = bitsPerSrcPixel;
+            // consume available bits
+            const size_t n = std::min(bitsPerSample - count, countAvail);
+            value <<= n;
+            value |= (bitsAvail >> (bitsPerSrcPixel - n));
+            count += n;
+            // update available bits
+            countAvail -= n;
+            bitsAvail <<= n;
           }
-          // consume available bits
-          const size_t n = std::min(bitsPerSample - count, countAvail);
-          value <<= n;
-          value |= (bitsAvail >> (bitsPerSrcPixel - n));
-          count += n;
-          // update available bits
-          countAvail -= n;
-          bitsAvail <<= n;
+          assert(count == bitsPerSample);
+          return value;
+        };
+
+      // Select and run the sample loop with the appropriate byte-order
+      // transform.  The swap is decoupled from the loop: when the source byte
+      // order equals the host's, std::identity is passed and no swapping work
+      // is emitted at all; otherwise a swapper is passed and inlined into the
+      // loop.  This keeps the conditional out of the inner sample loop and
+      // lets the compiler generate the best code for each case.
+      auto run_loop = [&]<typename Process>(Process process) {
+        if (equalsHostByteOrder) {
+          loop([&](SrcRowType& srcRow) {
+            return process(srcRow, std::identity{});
+          });
+        } else {
+          auto swapper = [&](SrcType value) -> SrcType { return swap(value); };
+          loop([&](SrcRowType& srcRow) {
+            return process(srcRow, swapper);
+          });
         }
-        assert(count == bitsPerSample);
-        return value;
       };
 
       if (bitsPerSample == bitsPerSrcPixel) {
         // Fast path: bits per sample matches source pixel size
-        loop(process_word);
+        run_loop(process_word);
       } else {
         // Slow path: bits per sample does not match source pixel size
-        loop(process_bits);
+        run_loop(process_bits);
       }
     }
 
     void invertColors() {
       uint8_t* data = image_.dataPtr<uint8_t>();
-      for (size_t i = 0; i < image_.data.size(); ++i) {
+      for (size_t i = 0; i < image_.dataSize<uint8_t>(); ++i) {
         data[i] = ~data[i];
       }
     }
@@ -1023,13 +1183,14 @@ namespace TiffCraft
     void operator()(
       const TiffImage::Header& header,
       const TiffImage::IFD& ifd,
-      TiffImage::ImageData imageData) override
+      const TiffImage::ImageData& imageData) override
     {
-      requireSamplesPerPixel(ifd, 1);
-      requireFillOrder(ifd, 1);
-
-      const int photometricInterpretation =
-        requirePhotometricInterpretation(ifd, 1, std::less_equal<>());
+      requireEqual<SamplesPerPixel>(ifd, 1);
+      requireAllEqual<SampleFormat, 1>(ifd, 1);
+      requireAnyOf<PhotometricInterpretation>(ifd, { 0, 1 });
+      if (get<BitsPerSample>(ifd).value() == 1) {
+        requireEqual<FillOrder>(ifd, 1);
+      }
 
       // create the image and copy the pixel data
       constexpr int dstSamplesPerPixel = 1;
@@ -1040,6 +1201,7 @@ namespace TiffCraft
         header.equalsHostByteOrder()    // source data byte order
       );
 
+      const auto photometricInterpretation = get<PhotometricInterpretation>(ifd).value();
       if (photometricInterpretation == 0) { // WhiteIsZero
         invertColors();
       }
@@ -1055,11 +1217,14 @@ namespace TiffCraft
     void operator()(
       const TiffImage::Header& header,
       const TiffImage::IFD& ifd,
-      TiffImage::ImageData imageData) override
+      const TiffImage::ImageData& imageData) override
     {
-      requireSamplesPerPixel(ifd, 1);
-      requirePhotometricInterpretation(ifd, 3);
-      requireFillOrder(ifd, 1);
+      requireEqual<SamplesPerPixel>(ifd, 1);
+      requireAllEqual<SampleFormat, 1>(ifd, 1);
+      requireEqual<PhotometricInterpretation>(ifd, 3);
+      if (get<BitsPerSample>(ifd).value() == 1) {
+        requireEqual<FillOrder>(ifd, 1);
+      }
 
       // Get the color map
       const size_t bitsPerSample = get<BitsPerSample>(ifd).value();
@@ -1067,7 +1232,7 @@ namespace TiffCraft
         throw std::runtime_error{"Color map size does not match bits per sample"};
       }
       const size_t numColors = size_t{1} << bitsPerSample;
-      const auto colorMap = getVec<int>(ifd, Tag::ColorMap);
+      const auto colorMap = get<ColorMap>(ifd).values();
       if (numColors > colorMap.size() / 3) {
         throw std::runtime_error{"Color map size does not match bits per sample"};
       }
@@ -1102,17 +1267,15 @@ namespace TiffCraft
     void operator()(
       const TiffImage::Header& header,
       const TiffImage::IFD& ifd,
-      TiffImage::ImageData imageData) override
+      const TiffImage::ImageData& imageData) override
     {
-      requireSamplesPerPixel(ifd, 3);
-      requirePhotometricInterpretation(ifd, 2);
-
-      const auto bitsPerSample = get<BitsPerSample>(ifd);
-      if (bitsPerSample.size() != 3
-        || !bitsPerSample.allEqual(bitsPerSample.value(0))) {
-        throw std::runtime_error{
-          "Expected 3 bits per sample for RGB image with equal values"};
+      requireEqual<SamplesPerPixel>(ifd, 3);
+      requireAllEqual<SampleFormat, 3>(ifd, 1);
+      requireAllEqual<BitsPerSample, 3>(ifd);
+      if (get<BitsPerSample>(ifd).value() == 1) {
+        requireEqual<FillOrder>(ifd, 1);
       }
+      requireEqual<PhotometricInterpretation>(ifd, 2);
 
       // create the image and copy the pixel data
       constexpr int dstSamplesPerPixel = 3;
@@ -1136,11 +1299,12 @@ namespace TiffCraft
     void operator()(
       const TiffImage::Header& header,
       const TiffImage::IFD& ifd,
-      TiffImage::ImageData imageData) override
+      const TiffImage::ImageData& imageData) override
     {
-      requireSamplesPerPixel(ifd, 3);
-      requireBitsPerSample(ifd, { 8, 8, 8 });
-      requirePhotometricInterpretation(ifd, 6);
+      requireEqual<SamplesPerPixel>(ifd, 3);
+      requireAllEqual<SampleFormat, 3>(ifd, 1);
+      requireAllEqual<BitsPerSample, 3>(ifd, 8);
+      requireEqual<PhotometricInterpretation>(ifd, 6);
 
       const auto yCbCrCoefficients = get<YCbCrCoefficients>(ifd);
       const auto referenceBlackWhiteYCbCr = get<ReferenceBlackWhiteYCbCr>(ifd);
@@ -1148,7 +1312,6 @@ namespace TiffCraft
       const auto yCbCrSubsampling = get<YCbCrSubSampling>(ifd);
       const bool isPlanar = get<PlanarConfiguration>(ifd).isPlanar();
 
-      // We will ignore the YCbCrPositioning tag
       // const bool isCentered = get<YCbCrPositioning>(ifd).isCentered();
       // if (!isCentered) {
       //   throw std::runtime_error{"YCbCrPositioning must be Centered"};
@@ -1156,7 +1319,8 @@ namespace TiffCraft
 
       const int subsampleX = yCbCrSubsampling.horizontal();
       const int subsampleY = yCbCrSubsampling.vertical();
-      const RectSize origImageSize{ getWidth(ifd), getHeight(ifd) };
+      const RectSize origImageSize{
+        get<ImageWidth>(ifd).value(), get<ImageLength>(ifd).value() };
 
       bool isTiled = false;
       const RectSize origRectSize{ getRectSize(ifd, &isTiled) };
@@ -1236,7 +1400,7 @@ namespace TiffCraft
       if (isPlanar)
       {
         auto makeYCbCr =
-          [&](const std::byte** rows, const Vec2i* indices,
+          [&](const std::byte** rows, const Size2* indices,
               [[maybe_unused]] size_t w, [[maybe_unused]] size_t h) -> YCbCr {
             return {
               *reinterpret_cast<const uint8_t*>(rows[0] + indices[0].x),
@@ -1261,7 +1425,7 @@ namespace TiffCraft
         const size_t cbOffset = blockSize - 2;
         const size_t crOffset = blockSize - 1;
         auto makeYCbCr =
-          [&](const std::byte** rows, const Vec2i* indices, size_t w, size_t h) -> YCbCr {
+          [&](const std::byte** rows, const Size2* indices, size_t w, size_t h) -> YCbCr {
             const std::byte* block = rows[0] + indices[0].x * blockSize;
             const size_t row = h % subsampleY, col = w % subsampleX;
             return {
@@ -1391,27 +1555,27 @@ namespace TiffCraft
       const LUT lut = computeConversionTables_(luma, refBlackWhite);
 
       std::vector<const std::byte*> srcPlanes( srcImages.size() );
-      std::vector<Vec2i> subsample( srcImages.size() );
+      std::vector<Size2> subsample( srcImages.size() );
       for (size_t i = 0; i < srcImages.size(); ++i) {
         srcPlanes[i] = srcImages[i].dataPtr<std::byte>();
-        subsample[i] = { toInt(roundUpDiv(dstImage.width, srcImages[i].width)),
-                         toInt(roundUpDiv(dstImage.height, srcImages[i].height)) };
+        subsample[i] = { roundUpDiv(dstImage.width, srcImages[i].width),
+                         roundUpDiv(dstImage.height, srcImages[i].height) };
       }
 
       std::vector<const std::byte*> srcRows( srcPlanes.size() );
-      std::vector<Vec2i> index( srcPlanes.size() );
+      std::vector<Size2> index( srcPlanes.size() );
 
       std::byte* pixels = dstImage.dataPtr<std::byte>();
       for (size_t h = 0; h < dstImage.height; ++h) {
         for (size_t i = 0; i < srcImages.size(); ++i) {
-          const int hi = static_cast<int>(h) / subsample[i].y;
+          const size_t hi = h / subsample[i].y;
           srcRows[i] = srcPlanes[i] + hi * srcImages[i].rowStride;
           index[i].y = hi;
         }
         std::byte* row = pixels + h * dstImage.rowStride;
         for (size_t w = 0; w < dstImage.width; ++w) {
           for (size_t i = 0; i < srcImages.size(); ++i) {
-            index[i].x = static_cast<int>(w) / subsample[i].x;
+            index[i].x = w / subsample[i].x;
           }
           const Rgb8 rgb = lut.toRGB(makeYCbCr(srcRows.data(), index.data(), w, h));
           std::byte* pixelPtr = row + w * dstImage.colStride;
@@ -1432,14 +1596,14 @@ namespace TiffCraft
     void operator()(
       const TiffImage::Header& header,
       const TiffImage::IFD& ifd,
-      TiffImage::ImageData imageData) override
+      const TiffImage::ImageData& imageData) override
     {
       exported_ = false;
-      const int photometricInterpretation = getValue<int>(ifd, Tag::PhotometricInterpretation, 1);
+      const auto photometricInterpretation = get<PhotometricInterpretation>(ifd).value();
+      const auto bitsPerSample = get<BitsPerSample>(ifd).value();
 
       if (photometricInterpretation >= 0 && photometricInterpretation <= 1) {
         // grayscale image types
-        const int bitsPerSample = getValue<int>(ifd, Tag::BitsPerSample, 1);
         if (bitsPerSample <= 8) {
           tryToExport<TiffExporterGray<uint8_t>>(header, ifd, imageData);
         } else if (bitsPerSample <= 15) {
@@ -1453,13 +1617,6 @@ namespace TiffCraft
         }
       } else if (photometricInterpretation == 2) {
         // RGB image types
-        std::vector<int> bitsPerSampleVec = getVec<int>(ifd, Tag::BitsPerSample);
-        if (bitsPerSampleVec.size() > 0
-          && std::any_of(bitsPerSampleVec.begin(), bitsPerSampleVec.end(),
-            [&](int n) { return n != bitsPerSampleVec.front(); })) {
-          throw std::runtime_error("Unsupported bits per sample for RGB image");
-        }
-        const int bitsPerSample = bitsPerSampleVec.empty() ? 1 : bitsPerSampleVec.front();
         if (bitsPerSample <= 8) {
           tryToExport<TiffExporterRgb<uint8_t>>(header, ifd, imageData);
         } else if (bitsPerSample <= 15) {
@@ -1473,7 +1630,6 @@ namespace TiffCraft
         }
       } else if (photometricInterpretation == 3) {
         // palette-color image types
-        const int bitsPerSample = getValue<int>(ifd, Tag::BitsPerSample, 1);
         if (bitsPerSample <= 8) {
           tryToExport<TiffExporterPalette<uint8_t>>(header, ifd, imageData);
         } else if (bitsPerSample <= 16) {
@@ -1487,14 +1643,14 @@ namespace TiffCraft
 
       if (!exported_)
       { // image was not exported
-        throw FormatNotSupportedError("No exporter can handle this image");
+        throw FormatNotSupportedError{"No exporter can handle this image"};
       }
     }
 
     template <typename Exporter>
     void tryToExport(const TiffImage::Header& header,
                      const TiffImage::IFD& ifd,
-                     TiffImage::ImageData imageData)
+                     const TiffImage::ImageData& imageData)
     {
       if (!exported_) {
         // Image has not been exported yet

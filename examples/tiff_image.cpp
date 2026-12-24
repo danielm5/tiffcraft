@@ -54,13 +54,14 @@ int run(int argc, char* argv[]) {
       }
       std::cout << "Image data bytes: " << totalBytes << std::endl;
 
-      auto readDimension = [](const TiffCraft::TiffImage::IFD& ifd, TiffCraft::Tag tag) -> uint32_t {
-        const auto& entry = ifd.getEntry(tag);
-        switch (entry.type()) {
-          case TiffCraft::Type::SHORT: return entry.values<uint16_t>()[0];
-          case TiffCraft::Type::LONG:  return entry.values<uint32_t>()[0];
-          default: throw std::runtime_error("Unsupported ImageWidth/ImageLength entry type");
+      auto readDimension = [](const TiffCraft::TiffImage::IFD& ifd, TiffCraft::Tag tag) -> size_t {
+        if (const auto entry = ifd.get(tag)) {
+          const auto values = entry->vector<size_t>();
+          if (!values.empty()) {
+            return values.front();
+          }
         }
+        throw std::runtime_error{"Missing required entry for tag " + std::to_string(static_cast<int>(tag))};
       };
       std::cout << "Image width: "
                 << readDimension(ifd, TiffCraft::Tag::ImageWidth)

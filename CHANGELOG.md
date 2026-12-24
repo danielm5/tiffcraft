@@ -59,6 +59,22 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
 - A `TIFFCRAFT_USE_CLANG_TIDY` CMake option that runs `clang-tidy` on every
   translation unit with the static analyzer checks (`-*,clang-analyzer-*`) and
   treats its warnings as errors. The `relwithdebinfo` preset enables it.
+- `TiffCraft::checkedCast` (replacing `narrow_cast`/`toInt`), the
+  overflow-checked `checkedSum`/`checkedMul` helpers (mixed integer operands,
+  result type of the first operand), and the underlying `ckd_add`/`ckd_mul`
+  operations using `<stdckdint.h>`, compiler builtins, or a portable fallback,
+  constrained by the `checked_integer` concept.
+- `checkCanReadAt()`, which verifies that a strip or tile byte range is present
+  in the stream before any buffer is allocated.
+- Type conversion helpers `transform`, `copyAs`, `toVector`, `makeSpan` and
+  `match`, plus the `TiffCraft::CannotDetermineTagValue` exception.
+- Tag value classes `PhotometricInterpretation`, `SampleFormat`, `FillOrder`
+  and `ColorMap`, the `AllEqual` validator, and the generic `require`,
+  `requireAllEqual`, `requireEqual` and `requireAnyOf` helpers.
+- `Image::dataSize<T>()` for the pixel buffer size in typed elements.
+- Regression tests for hostile TIFF input (`tests/tiffSafetyTest.cpp`, with
+  `tests/tiffTestUtils.hpp`) and for the `tiff_exporter` app
+  (`tests/tiffExporterAppTest.cmake`).
 
 ### Changed
 
@@ -92,6 +108,26 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   `bugprone-implicit-widening-of-multiplication-result`,
   `bugprone-misplaced-widening-cast`); the remaining bug-prone checks are
   disabled as false-positive noise for this codebase.
+- `IFD::getEntry()` was replaced by `IFD::get()`, which returns a
+  `std::optional<Entry>`. `Entry` gains `vector<T>()` and `copyAs<T>()`,
+  `values<T>()` validates the entry type, and `Entry::bytes()` now returns
+  `size_t` with overflow checking.
+- `TiffExporter` tag access was reworked around the typed tag classes and the
+  generic validators; the tag-specific `get*`, `require*` and `copy` helpers
+  were removed. Exporters receive `ImageData` by const reference.
+- `TiffCraft::compat::byteswap` moved to `TiffCraft::byteswap`.
+- `roundUpDiv()` now rejects a non-positive divisor and no longer overflows for
+  large numerators.
+- `requireAnyOf()` takes an `initializer_list` of candidate values and reports a
+  missing tag separately from a value mismatch.
+- `FillOrder` is now validated only for 1-bit (bit-packed) samples, including
+  1-bit RGB, and ignored for byte-aligned samples.
+- `transform()` copies source values with `std::memcpy` rather than
+  reinterpreting the byte buffer as a typed pointer.
+- `run_test.sh` passes `-C <config>` to `ctest`, and the Windows CI workflow
+  uses `TheMrMilchmann/setup-msvc-dev@v4`.
+- The `tests/netpbm.hpp` helper reads ASCII reference images in one pass for
+  faster test runs on Windows.
 
 ### Fixed
 
@@ -143,6 +179,19 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   entries for negative coefficients.
 - Test helpers avoid `int`-multiply overflow when computing pixel-buffer
   sizes (`tests/netpbm.hpp`, `tests/tiffImageTest.cpp`).
+- Hardened parsing against hostile TIFF input: `Entry::read` rejects
+  overflowing byte counts, `readValue` verifies short reads, strip/tile byte
+  counts are verified against the file before allocation, `copyRectangle`
+  bounds-checks the source and destination extents and is a no-op for empty
+  rectangles, `copyImageData` uses checked arithmetic for rectangle counts,
+  indices and strides, `Image::make` uses checked arithmetic,
+  `TagValue::value()` bounds-checks its index, `YCbCrCoefficients` rejects a
+  zero green coefficient, non-unsigned `SampleFormat` values are rejected, and
+  the export dispatch passes the pixel data by reference. The `tiff_info` app
+  guards empty entries, and `tiff_exporter` advertises `output.png`.
+- `TiffExporter::get()` now falls back to the TIFF defaults of the requested
+  tag (for example `BitsPerSample` and `SampleFormat` default from
+  `SamplesPerPixel`, and `PhotometricInterpretation` defaults to BlackIsZero).
 
 ## [0.1.0]
 

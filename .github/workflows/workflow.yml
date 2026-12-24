@@ -97,7 +97,9 @@ jobs:
       run: git submodule update --init --recursive
 
     - name: Set up MSVC environment
-      uses: ilammy/msvc-dev-cmd@v1
+      uses: TheMrMilchmann/setup-msvc-dev@v4
+      with:
+        arch: x64
 
     - name: Cmake configure
       run: cmake --preset ${{ env.PRESET_NAME }} ${{ env.CMAKE_CONFIG_OPTIONS }}

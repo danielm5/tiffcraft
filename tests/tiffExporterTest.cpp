@@ -66,6 +66,7 @@ void compareToReference(
   REQUIRE (image.dataSize() >= channels * refImg.width * refImg.height * (bitDepth / 8));
   REQUIRE (image.dataSize<PixelType>() >= refImg.pixels.size());
   REQUIRE (image.dataPtr() != nullptr);
+  size_t numErrors = 0;
   if constexpr (netpbm::is_rgb_v<PixelType>) {
     using T = typename PixelType::value_type;
     const auto* pixels = image.dataPtr<T>();
@@ -78,9 +79,18 @@ void compareToReference(
         const auto red = pixel[0 * image.chanStride / sizeof(T)];
         const auto green = pixel[1 * image.chanStride / sizeof(T)];
         const auto blue = pixel[2 * image.chanStride / sizeof(T)];
-        REQUIRE (std::abs(double(refRow[col].r) - red) <= margin);
-        REQUIRE (std::abs(double(refRow[col].g) - green) <= margin);
-        REQUIRE (std::abs(double(refRow[col].b) - blue) <= margin);
+        const double rDiff = std::abs(double(refRow[col].r) - red);
+        const double gDiff = std::abs(double(refRow[col].g) - green);
+        const double bDiff = std::abs(double(refRow[col].b) - blue);
+        if (rDiff > margin || gDiff > margin || bDiff > margin) {
+          ++numErrors;
+          if (numErrors <= 10) {
+            std::cerr << "Pixel mismatch at (" << col << ", " << h << "): "
+                      << "ref=(" << refRow[col].r << ", " << refRow[col].g << ", " << refRow[col].b << "), "
+                      << "img=(" << red << ", " << green << ", " << blue << "), "
+                      << "diff=(" << rDiff << ", " << gDiff << ", " << bDiff << ")\n";
+          }
+        }
       }
     }
   } else if constexpr (std::is_same_v<PixelType, bool>) {
@@ -90,7 +100,14 @@ void compareToReference(
       for (size_t col = 0; col < image.width; ++col) {
         const uint8_t* pixel = row + col * image.colStride / sizeof(uint8_t);
         const int refPixel = refImg.pixels[h * refImg.width + col] ? 0x00 : 0xff; // false = white, true = black
-        REQUIRE (refPixel == *pixel);
+        if (refPixel != *pixel) {
+          ++numErrors;
+          if (numErrors <= 10) {
+            std::cerr << "Pixel mismatch at (" << col << ", " << h << "): "
+                      << "ref=" << refPixel << ", "
+                      << "img=" << static_cast<int>(*pixel) << "\n";
+          }
+        }
       }
     }
   } else {
@@ -102,10 +119,18 @@ void compareToReference(
       const auto* refRow = refPixels + h * refImg.width;
       for (size_t col = 0; col < image.width; ++col) {
         const auto* pixel = row + col * image.colStride / sizeof(T);
-        REQUIRE (std::abs(double(refRow[col]) - pixel[0]) <= margin);
+        if (std::abs(double(refRow[col]) - pixel[0]) > margin) {
+          ++numErrors;
+          if (numErrors <= 10) {
+            std::cerr << "Pixel mismatch at (" << col << ", " << h << "): "
+                      << "ref=" << refRow[col] << ", "
+                      << "img=" << pixel[0] << "\n";
+          }
+        }
       }
     }
   }
+  REQUIRE(numErrors == 0);
 }
 
 // This function takes an exporter as template parameter and a list of files.

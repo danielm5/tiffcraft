@@ -59,3 +59,16 @@ add_test(NAME tiffVersionTest COMMAND tiffVersionTest)
 add_executable(tiffStdOutTest tiffStdOutTest.cpp)
 target_link_libraries(tiffStdOutTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffStdOutTest COMMAND tiffStdOutTest)
+
+add_executable(tiffSafetyTest tiffSafetyTest.cpp)
+target_link_libraries(tiffSafetyTest PRIVATE TiffCraft doctest)
+add_test(NAME tiffSafetyTest COMMAND tiffSafetyTest)
+
+# Application-level checks: usage text and error reporting.
+# The script is portable CMake so the check runs on every platform.
+add_test(NAME tiffExporterAppTest
+  COMMAND ${CMAKE_COMMAND}
+    -DEXPORTER=$<TARGET_FILE:tiff_exporter>
+    -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/libtiff-pics/pc260001.tif
+    -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/tiffExporterAppTest-output
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/tiffExporterAppTest.cmake)
