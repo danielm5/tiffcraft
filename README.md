@@ -1,4 +1,6 @@
-[![Build and Test](https://github.com/danielm5/tiffcraft/actions/workflows/workflow.yml/badge.svg)](https://github.com/danielm5/tiffcraft/actions/workflows/workflow.yml)
+[![Linux Build](https://github.com/danielm5/tiffcraft/actions/workflows/workflow-linux.yml/badge.svg)](https://github.com/danielm5/tiffcraft/actions/workflows/workflow-linux.yml)
+[![Win64 Build](https://github.com/danielm5/tiffcraft/actions/workflows/workflow-win64.yml/badge.svg)](https://github.com/danielm5/tiffcraft/actions/workflows/workflow-win64.yml)
+[![macOS Build](https://github.com/danielm5/tiffcraft/actions/workflows/workflow-macos.yml/badge.svg)](https://github.com/danielm5/tiffcraft/actions/workflows/workflow-macos.yml)
 
 # TiffCraft
 
