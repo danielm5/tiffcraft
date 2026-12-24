@@ -23,12 +23,7 @@ HOST_ID="${HOST_OS}-${HOST_TYPE}"
 INSTALL_DIR=`pwd`/install
 
 # Convert HOST_ID to lowercase
-if ((BASH_VERSINFO[0] < 3))
-then
-  HOST_ID=$(tr '[:upper:]' '[:lower:]' <<< $HOST_ID)
-else
-  HOST_ID=${HOST_ID,,}
-fi
+HOST_ID=$(printf '%s' "$HOST_ID" | tr '[:upper:]' '[:lower:]')
 
 echo "Host OS: $HOST_OS"
 echo "Host Type: $HOST_TYPE"

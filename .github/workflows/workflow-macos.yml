@@ -1,6 +1,11 @@
 name: Build and Test (macOS)
 
 on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]  # on pull requests to main branch
+
   workflow_dispatch: # manually trigger the workflow
     inputs:
       runner:
