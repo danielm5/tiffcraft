@@ -530,7 +530,7 @@ namespace TiffCraft
         }
       }
     }
-    template <size_t index, Type range> Type map(Type value) const {
+    template <size_t index> Type map(Type value, Type range) const {
       static_assert(index < 3, "Index must be 0, 1, or 2");
       const Type* v = data() + index * 2;
       return (value - v[0]) * range / (v[1] - v[0]);
@@ -1535,9 +1535,9 @@ namespace TiffCraft
       std::vector<int32_t> cbgLUT(256), crgLUT(256);
       for (int i = 0; i < 256; ++i) {
         const uint8_t i8 = static_cast<uint8_t>(i & 0xff);
-        const float y = refBlackWhite.map<0, 255.0f>(i8);
-        const float cb = refBlackWhite.map<1, 127.0f>(i8);
-        const float cr = refBlackWhite.map<2, 127.0f>(i8);
+        const float y = refBlackWhite.map<0>(i8, 255.0f);
+        const float cb = refBlackWhite.map<1>(i8, 127.0f);
+        const float cr = refBlackWhite.map<2>(i8, 127.0f);
         yLUT[i] = LUT::toFixed(y);
         cbbLUT[i] = LUT::toFixed(cb * Lbb);
         crrLUT[i] = LUT::toFixed(cr * Lrr);
