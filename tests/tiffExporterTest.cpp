@@ -371,7 +371,7 @@ TEST_CASE("TiffExporterRectTest") {
   SUBCASE("Zero-sized tiled grayscale images without tiles") {
     for (const auto& [width, height] :
          { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
-      INFO("width = ", width, ", height = ", height);
+      INFO("width = " << width << ", height = " << height);
       auto stream = makeTestImage(width, height, 2, false, true, true);
       TiffExporterGray<uint8_t> exporter;
       REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
@@ -383,7 +383,7 @@ TEST_CASE("TiffExporterRectTest") {
   SUBCASE("Zero-sized tiled YCbCr images without tiles") {
     for (const auto& [width, height] :
          { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
-      INFO("width = ", width, ", height = ", height);
+      INFO("width = " << width << ", height = " << height);
       auto stream = makeTestImage(width, height, 2, true, true, true);
       TiffExporterYCbCr<uint8_t> exporter;
       REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
@@ -396,7 +396,7 @@ TEST_CASE("TiffExporterRectTest") {
   SUBCASE("Zero-sized tiled images with TiffExporterAny") {
     for (const auto& [width, height] :
          { std::pair{0u, 2u}, std::pair{2u, 0u}, std::pair{0u, 0u} }) {
-      INFO("width = ", width, ", height = ", height);
+      INFO("width = " << width << ", height = " << height);
       for (const bool ycbcr : { false, true }) {
         auto stream = makeTestImage(width, height, 2, ycbcr, true, true);
         TiffExporterAny exporter;
