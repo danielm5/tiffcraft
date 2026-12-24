@@ -1,0 +1,43 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]  # on pull requests to main branch
+  workflow_dispatch:    # manually trigger the workflow
+
+permissions:
+  checks: write
+  actions: read
+  contents: read
+
+jobs:
+  build-windows:
+    name: Windows-Build (msvc-ninja-release)
+    runs-on: windows-2025
+
+    env:
+      PRESET_NAME: msvc-ninja-release
+      PRESET_BIN_DIR: build/release
+
+    steps:
+    - name: Checkout source code
+      uses: actions/checkout@v7.0.1
+
+    - name: Checkout submodules
+      run: git submodule update --init --recursive
+
+    - name: Set up MSVC environment
+      uses: TheMrMilchmann/setup-msvc-dev@v4
+      with:
+        arch: x64
+
+    - name: Cmake configure
+      run: cmake --preset ${{ env.PRESET_NAME }} ${{ env.CMAKE_CONFIG_OPTIONS }}
+
+    - name: Cmake build
+      run: cmake --build ${{ env.PRESET_BIN_DIR }} -j
+
+    - name: Run Tests
+      run: ctest --test-dir ${{ env.PRESET_BIN_DIR }} --output-on-failure

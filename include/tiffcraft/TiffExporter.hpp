@@ -502,9 +502,26 @@ namespace TiffCraft
     bool isSubsampled() const { return horizontal() > 1 || vertical() > 1; }
   };
 
-  template <float R1, float R2, float G1, float G2, float B1, float B2>
+#if defined(__cpp_nontype_template_args) && \
+    __cpp_nontype_template_args >= 201911L
+    // Floating-point NTTP supported
+#define TIFFCRAFT_HAS_FLOAT_NTTP 1
+#else
+#define TIFFCRAFT_HAS_FLOAT_NTTP 0
+#endif
+
+  struct ReferenceBlackWhiteYCbCr_Defaults{
+    constexpr static float R1 =   0.0f, R2 = 255.0f,
+                           G1 = 128.0f, G2 = 255.0f,
+                           B1 = 128.0f, B2 = 255.0f;
+  };
+
+  template <typename ReferenceDefaults>
   struct ReferenceBlackWhite : public TagArray<Tag::ReferenceBlackWhite, float, 6> {
-    constexpr static Container defaultValue{R1, R2, G1, G2, B1, B2 };
+    constexpr static Container defaultValue{
+      ReferenceDefaults::R1, ReferenceDefaults::R2,
+      ReferenceDefaults::G1, ReferenceDefaults::G2,
+      ReferenceDefaults::B1, ReferenceDefaults::B2 };
     ReferenceBlackWhite(Container arr = defaultValue) : TagArray{std::move(arr)} {
       for (size_t i = 0; i < size(); i += 2) {
         if (value(i) >= value(i + 1)) {
@@ -519,7 +536,8 @@ namespace TiffCraft
       return (value - v[0]) * range / (v[1] - v[0]);
     }
   };
-  using ReferenceBlackWhiteYCbCr = ReferenceBlackWhite<0.0f, 255.0f, 128.0f, 255.0f, 128.0f, 255.0f>;
+
+  using ReferenceBlackWhiteYCbCr = ReferenceBlackWhite<ReferenceBlackWhiteYCbCr_Defaults>;
 
   //! \brief Validates that all elements in an entry are equal to a specified
   //!        value, or to each other if no value is specified.

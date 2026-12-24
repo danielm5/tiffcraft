@@ -1,11 +1,31 @@
-name: Build and Test
+name: Build and Test (macOS)
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]  # on pull requests to main branch
-  workflow_dispatch:    # manually trigger the workflow
+
+  workflow_dispatch: # manually trigger the workflow
+    inputs:
+      runner:
+        description: Runner
+        required: true
+        type: choice
+        default: ubuntu-26.04
+        options:
+          - ubuntu-22.04      # Ubuntu 22.04 LTS (Jammy Jellyfish) - x64
+          - ubuntu-22.04-arm  # Ubuntu 22.04 LTS (Jammy Jellyfish) - arm64
+          - ubuntu-24.04      # Ubuntu 24.04 LTS (Noble Numbat) - x64
+          - ubuntu-24.04-arm  # Ubuntu 24.04 LTS (Noble Numbat) - arm64
+          - ubuntu-26.04      # Ubuntu 26.04 LTS (Resolute Raccoon) - x64
+          - ubuntu-26.04-arm  # Ubuntu 26.04 LTS (Resolute Raccoon) - arm64
+
+# (*) Only "standard" runners are free, see:
+#
+#  - https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job?utm_source=chatgpt.com#standard-github-hosted-runners-for-public-repositories
+#
+# For a list of standard runners for public repositories.
 
 permissions:
   checks: write
@@ -13,10 +33,9 @@ permissions:
   contents: read
 
 jobs:
-
   build-linux:
-    name: Ubuntu-Build
-    runs-on: ubuntu-latest
+    name: Ubuntu-Build (gcc-ninja-relwithdebinfo)
+    runs-on: ${{ inputs.runner || 'ubuntu-26.04' }}
 
     env:
       PRESET_NAME: gcc-ninja-relwithdebinfo
@@ -39,8 +58,8 @@ jobs:
       run: ctest --test-dir ${{ env.PRESET_BIN_DIR }} --output-on-failure
 
   build-linux-consumers:
-    name: Ubuntu-Consumers
-    runs-on: ubuntu-latest
+    name: Ubuntu-Consumers (gcc-release)
+    runs-on: ${{ inputs.runner || 'ubuntu-26.04' }}
 
     env:
       PRESET_NAME: gcc-release
@@ -80,56 +99,3 @@ jobs:
         cmake -S tests/cmake-consumers/subdirectory -B ${{ env.TMP_DIR }}/build-sub
         cmake --build ${{ env.TMP_DIR }}/build-sub -j
         ${{ env.TMP_DIR }}/build-sub/subdirectory_consumer
-
-  build-windows:
-    name: Windows-Build
-    runs-on: windows-2025
-
-    env:
-      PRESET_NAME: msvc-ninja-release
-      PRESET_BIN_DIR: build/release
-
-    steps:
-    - name: Checkout source code
-      uses: actions/checkout@v7.0.1
-
-    - name: Checkout submodules
-      run: git submodule update --init --recursive
-
-    - name: Set up MSVC environment
-      uses: TheMrMilchmann/setup-msvc-dev@v4
-      with:
-        arch: x64
-
-    - name: Cmake configure
-      run: cmake --preset ${{ env.PRESET_NAME }} ${{ env.CMAKE_CONFIG_OPTIONS }}
-
-    - name: Cmake build
-      run: cmake --build ${{ env.PRESET_BIN_DIR }} -j
-
-    - name: Run Tests
-      run: ctest --test-dir ${{ env.PRESET_BIN_DIR }} --output-on-failure
-
-  build-macos:
-    name: MacOS-Build
-    runs-on: macos-15
-
-    env:
-      PRESET_NAME: clang-ninja-release
-      PRESET_BIN_DIR: build/release
-
-    steps:
-    - name: Checkout source code
-      uses: actions/checkout@v7.0.1
-
-    - name: Checkout submodules
-      run: git submodule update --init --recursive
-
-    - name: Cmake configure
-      run: cmake --preset ${{ env.PRESET_NAME }} ${{ env.CMAKE_CONFIG_OPTIONS }}
-
-    - name: Cmake build
-      run: cmake --build ${{ env.PRESET_BIN_DIR }} -j
-
-    - name: Run Tests
-      run: ctest --test-dir ${{ env.PRESET_BIN_DIR }} --output-on-failure
