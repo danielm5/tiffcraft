@@ -1,4 +1,4 @@
-name: Build and Test
+name: Build and Test (Win64)
 
 on:
   push:
