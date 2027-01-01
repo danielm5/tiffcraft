@@ -5,6 +5,13 @@ grouped by source folder. For every image the table shows the image name,
 dimensions, bits per sample, samples / photometric interpretation, compression,
 planar configuration and whether the current version of TiffCraft supports it.
 
+## `tests/imagecodecs-samples`
+
+The 332-file upstream `cgohlke/imagecodecs-samples` TIFF corpus lives in its
+own generated inventory,
+[`tests/IMAGECODECS_TEST_IMAGES.md`](IMAGECODECS_TEST_IMAGES.md), and is not
+reproduced here.
+
 ## `tests/libtiff-pics`
 
 Sample images contributed by the libtiff project (fetched via the

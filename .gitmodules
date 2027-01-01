@@ -1,3 +1,6 @@
 [submodule "tests/libtiff-pics"]
 	path = tests/libtiff-pics
 	url = https://gitlab.com/libtiff/libtiff-pics.git
+[submodule "tests/imagecodecs-samples"]
+	path = tests/imagecodecs-samples
+	url = ../../cgohlke/imagecodecs-samples.git

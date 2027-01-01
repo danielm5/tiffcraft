@@ -25,6 +25,8 @@ Include(FetchContent)
   # Build the makeReferenceImg utility
   add_executable(makeReferenceImg makeReferenceImg.cpp netpbm.hpp)
   target_link_libraries(makeReferenceImg PRIVATE TIFF::tiff)
+  add_executable(makeImagecodecsReferenceImg makeImagecodecsReferenceImg.cpp netpbm.hpp)
+  target_link_libraries(makeImagecodecsReferenceImg PRIVATE TIFF::tiff)
 
 endif(BUILD_MAKE_REFERENCE_IMG)
 
@@ -35,9 +37,13 @@ add_executable(tiffImageTest tiffImageTest.cpp)
 target_link_libraries(tiffImageTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffImageTest COMMAND tiffImageTest)
 
-add_executable(tiffExporterTest tiffExporterTest.cpp netpbm.hpp)
+add_executable(tiffExporterTest tiffExporterTest.cpp tiffExporterReferenceTest.hpp netpbm.hpp)
 target_link_libraries(tiffExporterTest PRIVATE TiffCraft doctest)
 add_test(NAME tiffExporterTest COMMAND tiffExporterTest)
+
+add_executable(tiffImagecodecsTest tiffImagecodecsTest.cpp tiffExporterReferenceTest.hpp netpbm.hpp)
+target_link_libraries(tiffImagecodecsTest PRIVATE TiffCraft doctest)
+add_test(NAME tiffImagecodecsTest COMMAND tiffImagecodecsTest)
 
 add_executable(tiffCompressionTest tiffCompressionTest.cpp)
 target_link_libraries(tiffCompressionTest PRIVATE TiffCraft doctest)
