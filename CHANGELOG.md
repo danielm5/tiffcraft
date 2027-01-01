@@ -44,6 +44,12 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   `tests/compression_images/`, including tiled 2-bit palette, 16-bit RGB, and
   tiled YCbCr (chunky with 1x1 and 2x2 chroma, planar with 1x1 chroma), with
   direct packet-level unit tests.
+- `cgohlke/imagecodecs-samples` TIFF test images (CC-BY-4.0) as the pinned
+  `tests/imagecodecs-samples` submodule (332 files), with libtiff-generated
+  references for the 109 exporter-supported IFDs in
+  `tests/reference_images/imagecodecs/`, a dedicated `TiffExporterAny`
+  imagecodecs test case, and the generated inventory in
+  `tests/IMAGECODECS_TEST_IMAGES.md` (`tests/generate_imagecodecs_test_images.py`).
 - Human-readable descriptions for photometric interpretation, compression, and
   planar configuration values in `tiff_info`, backed by the new
   `photometricInterpretationName`, `compressionName`, and

@@ -34,7 +34,7 @@
 
 #include <doctest/doctest.h>
 
-#include "tiffTestUtils.hpp"
+#include "inMemoryTiffBuilder.hpp"
 
 #include <cstdint>
 #include <limits>
@@ -338,9 +338,9 @@ TEST_CASE("oversized dimensions are read back without narrowing") {
   // ImageWidth/ImageLength are 32-bit unsigned TIFF fields.  Values above
   // INT32_MAX must be surfaced faithfully as unsigned (never silently
   // narrowed to negative ints or truncated).
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::longField(0x0100, { 0xFFFFFFFFu }), // ImageWidth = 4294967295
-    tiffTest::longField(0x0101, { 0x80000000u }), // ImageLength = 2147483648
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::longField(0x0100, { 0xFFFFFFFFu }), // ImageWidth = 4294967295
+    inMemoryTiffBuilder::longField(0x0101, { 0x80000000u }), // ImageLength = 2147483648
   });
 
   std::stringstream stream(tiff);
@@ -358,24 +358,24 @@ TEST_CASE("planar YCbCr with RowsPerStrip not a multiple of vs is safely rejecte
   // is malformed but must be rejected with an exception, never crash or read
   // out of bounds.  The reader detects the inconsistent strip layout via the
   // expected-rectangle-count check.
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 4 }),        // ImageWidth
-    tiffTest::shortField(0x0101, { 4 }),        // ImageLength
-    tiffTest::shortField(0x0102, { 8, 8, 8 }), // BitsPerSample
-    tiffTest::shortField(0x0103, { 1 }),        // Compression = none
-    tiffTest::shortField(0x0106, { 6 }),        // Photometric = YCbCr
-    tiffTest::longField (0x0111, { }),          // StripOffsets (generated)
-    tiffTest::shortField(0x0115, { 3 }),        // SamplesPerPixel
-    tiffTest::shortField(0x0116, { 3 }),        // RowsPerStrip (invalid: not multiple of vs)
-    tiffTest::longField (0x0117, { }),          // StripByteCounts (generated)
-    tiffTest::shortField(0x011C, { 2 }),        // PlanarConfiguration = separate
-    tiffTest::shortField(0x0212, { 2, 2 }),     // YCbCrSubSampling
-    tiffTest::shortField(0x0213, { 1 }),        // YCbCrPositioning = centered
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 4 }),        // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 4 }),        // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 8, 8, 8 }), // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }),        // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 6 }),        // Photometric = YCbCr
+    inMemoryTiffBuilder::longField (0x0111, { }),          // StripOffsets (generated)
+    inMemoryTiffBuilder::shortField(0x0115, { 3 }),        // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 3 }),        // RowsPerStrip (invalid: not multiple of vs)
+    inMemoryTiffBuilder::longField (0x0117, { }),          // StripByteCounts (generated)
+    inMemoryTiffBuilder::shortField(0x011C, { 2 }),        // PlanarConfiguration = separate
+    inMemoryTiffBuilder::shortField(0x0212, { 2, 2 }),     // YCbCrSubSampling
+    inMemoryTiffBuilder::shortField(0x0213, { 1 }),        // YCbCrPositioning = centered
   }, {
-    tiffTest::bytes({ 1, 2, 3, 4, 5, 6, 7, 8 }), // luma strip 0
-    tiffTest::bytes({ 9, 10, 11, 12 }),            // luma strip 1
-    tiffTest::bytes({ 13, 14 }),                   // Cb strip
-    tiffTest::bytes({ 15, 16 }),                   // Cr strip
+    inMemoryTiffBuilder::bytes({ 1, 2, 3, 4, 5, 6, 7, 8 }), // luma strip 0
+    inMemoryTiffBuilder::bytes({ 9, 10, 11, 12 }),            // luma strip 1
+    inMemoryTiffBuilder::bytes({ 13, 14 }),                   // Cb strip
+    inMemoryTiffBuilder::bytes({ 15, 16 }),                   // Cr strip
   });
 
   std::stringstream stream(tiff);
@@ -554,16 +554,16 @@ TEST_CASE("strip byte count beyond the file is rejected") {
   // A minimal 1x1 grayscale TIFF whose strip claims 16 MiB of data while the
   // file is only a few dozen bytes long.  Reading it must fail cleanly with
   // a runtime_error (short read) instead of corrupting memory.
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 1 }),          // ImageWidth
-    tiffTest::shortField(0x0101, { 1 }),          // ImageLength
-    tiffTest::shortField(0x0102, { 8 }),          // BitsPerSample
-    tiffTest::shortField(0x0103, { 1 }),          // Compression = none
-    tiffTest::shortField(0x0106, { 1 }),          // Photometric = BlackIsZero
-    tiffTest::longField (0x0111, { 100 }),        // StripOffsets
-    tiffTest::shortField(0x0115, { 1 }),          // SamplesPerPixel
-    tiffTest::shortField(0x0116, { 1 }),          // RowsPerStrip
-    tiffTest::longField (0x0117, { 0x01000000u }), // StripByteCounts (bogus)
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 1 }),          // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 1 }),          // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 8 }),          // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }),          // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 1 }),          // Photometric = BlackIsZero
+    inMemoryTiffBuilder::longField (0x0111, { 100 }),        // StripOffsets
+    inMemoryTiffBuilder::shortField(0x0115, { 1 }),          // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 1 }),          // RowsPerStrip
+    inMemoryTiffBuilder::longField (0x0117, { 0x01000000u }), // StripByteCounts (bogus)
   });
 
   std::stringstream stream(tiff);
@@ -577,18 +577,18 @@ TEST_CASE("in-memory TIFF builder round-trips a minimal image") {
   // Verifies that the in-memory TIFF builder produces a file TiffCraft can
   // read, so failures below are attributable to the tested behavior and not to
   // the builder.  The image is a 2x2, 8-bit, uncompressed grayscale image.
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 2 }), // ImageWidth
-    tiffTest::shortField(0x0101, { 2 }), // ImageLength
-    tiffTest::shortField(0x0102, { 8 }), // BitsPerSample
-    tiffTest::shortField(0x0103, { 1 }), // Compression = none
-    tiffTest::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
-    tiffTest::longField (0x0111, { }),   // StripOffsets (generated)
-    tiffTest::shortField(0x0115, { 1 }), // SamplesPerPixel
-    tiffTest::shortField(0x0116, { 2 }), // RowsPerStrip (single strip)
-    tiffTest::longField (0x0117, { }),   // StripByteCounts (generated)
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 2 }), // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 2 }), // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 8 }), // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
+    inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+    inMemoryTiffBuilder::shortField(0x0115, { 1 }), // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 2 }), // RowsPerStrip (single strip)
+    inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
   }, {
-    tiffTest::bytes({ 1, 2, 3, 4 }),
+    inMemoryTiffBuilder::bytes({ 1, 2, 3, 4 }),
   });
 
   const Image image = loadAny(tiff);
@@ -648,16 +648,16 @@ TEST_CASE("strip byte count beyond the file is rejected before allocation") {
   // The strip claims 16 MiB while the file is a few dozen bytes long.  The
   // verification read must reject it with a runtime_error (the read path
   // would also fail, but only after allocating the strip buffer).
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 1 }),           // ImageWidth
-    tiffTest::shortField(0x0101, { 1 }),           // ImageLength
-    tiffTest::shortField(0x0102, { 8 }),           // BitsPerSample
-    tiffTest::shortField(0x0103, { 1 }),           // Compression = none
-    tiffTest::shortField(0x0106, { 1 }),           // Photometric = BlackIsZero
-    tiffTest::longField (0x0111, { 100 }),         // StripOffsets
-    tiffTest::shortField(0x0115, { 1 }),           // SamplesPerPixel
-    tiffTest::shortField(0x0116, { 1 }),           // RowsPerStrip
-    tiffTest::longField (0x0117, { 0x01000000u }), // StripByteCounts (bogus)
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 1 }),           // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 1 }),           // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 8 }),           // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }),           // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 1 }),           // Photometric = BlackIsZero
+    inMemoryTiffBuilder::longField (0x0111, { 100 }),         // StripOffsets
+    inMemoryTiffBuilder::shortField(0x0115, { 1 }),           // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 1 }),           // RowsPerStrip
+    inMemoryTiffBuilder::longField (0x0117, { 0x01000000u }), // StripByteCounts (bogus)
   });
 
   std::stringstream stream(tiff);
@@ -684,19 +684,19 @@ TEST_CASE("unsupported SampleFormat is rejected") {
   // image tagged as signed (sample format 2) or IEEE float (sample format 3)
   // must be reported as unsupported instead of decoding the raw bits.
   auto makeGray32 = [](std::uint16_t sampleFormat) {
-    return tiffTest::buildTiff({
-      tiffTest::shortField(0x0100, { 2 }),  // ImageWidth
-      tiffTest::shortField(0x0101, { 2 }),  // ImageLength
-      tiffTest::shortField(0x0102, { 32 }), // BitsPerSample
-      tiffTest::shortField(0x0103, { 1 }),  // Compression = none
-      tiffTest::shortField(0x0106, { 1 }),  // Photometric = BlackIsZero
-      tiffTest::longField (0x0111, { }),    // StripOffsets (generated)
-      tiffTest::shortField(0x0115, { 1 }),  // SamplesPerPixel
-      tiffTest::shortField(0x0116, { 2 }),  // RowsPerStrip
-      tiffTest::longField (0x0117, { }),    // StripByteCounts (generated)
-      tiffTest::shortField(0x0153, { sampleFormat }), // SampleFormat
+    return inMemoryTiffBuilder::buildTiff({
+      inMemoryTiffBuilder::shortField(0x0100, { 2 }),  // ImageWidth
+      inMemoryTiffBuilder::shortField(0x0101, { 2 }),  // ImageLength
+      inMemoryTiffBuilder::shortField(0x0102, { 32 }), // BitsPerSample
+      inMemoryTiffBuilder::shortField(0x0103, { 1 }),  // Compression = none
+      inMemoryTiffBuilder::shortField(0x0106, { 1 }),  // Photometric = BlackIsZero
+      inMemoryTiffBuilder::longField (0x0111, { }),    // StripOffsets (generated)
+      inMemoryTiffBuilder::shortField(0x0115, { 1 }),  // SamplesPerPixel
+      inMemoryTiffBuilder::shortField(0x0116, { 2 }),  // RowsPerStrip
+      inMemoryTiffBuilder::longField (0x0117, { }),    // StripByteCounts (generated)
+      inMemoryTiffBuilder::shortField(0x0153, { sampleFormat }), // SampleFormat
     }, {
-      tiffTest::bytes({
+      inMemoryTiffBuilder::bytes({
         0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0, 0, 0, 0, 0, 0,
       }),
@@ -719,21 +719,21 @@ TEST_CASE("chunky 4x1 subsampling maps the last partial block correctly") {
   // With Cb = Cr = 128 the conversion is neutral, so each output pixel equals
   // its Y value: 10, 20, 30, 40, 50, 60.  The final partial block must map to
   // the correct block (pixel 3 reads 40, not 80).
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 6 }),           // ImageWidth
-    tiffTest::shortField(0x0101, { 1 }),           // ImageLength
-    tiffTest::shortField(0x0102, { 8, 8, 8 }),     // BitsPerSample
-    tiffTest::shortField(0x0103, { 1 }),           // Compression = none
-    tiffTest::shortField(0x0106, { 6 }),           // Photometric = YCbCr
-    tiffTest::longField (0x0111, { }),             // StripOffsets (generated)
-    tiffTest::shortField(0x0115, { 3 }),           // SamplesPerPixel
-    tiffTest::shortField(0x0116, { 1 }),           // RowsPerStrip
-    tiffTest::longField (0x0117, { }),             // StripByteCounts (generated)
-    tiffTest::shortField(0x011C, { 1 }),           // PlanarConfiguration = chunky
-    tiffTest::shortField(0x0212, { 4, 1 }),        // YCbCrSubSampling
-    tiffTest::shortField(0x0213, { 1 }),           // YCbCrPositioning = centered
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 6 }),           // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 1 }),           // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 8, 8, 8 }),     // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }),           // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 6 }),           // Photometric = YCbCr
+    inMemoryTiffBuilder::longField (0x0111, { }),             // StripOffsets (generated)
+    inMemoryTiffBuilder::shortField(0x0115, { 3 }),           // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 1 }),           // RowsPerStrip
+    inMemoryTiffBuilder::longField (0x0117, { }),             // StripByteCounts (generated)
+    inMemoryTiffBuilder::shortField(0x011C, { 1 }),           // PlanarConfiguration = chunky
+    inMemoryTiffBuilder::shortField(0x0212, { 4, 1 }),        // YCbCrSubSampling
+    inMemoryTiffBuilder::shortField(0x0213, { 1 }),           // YCbCrPositioning = centered
   }, {
-    tiffTest::bytes({
+    inMemoryTiffBuilder::bytes({
       10, 20, 30, 40, 128, 128,
       50, 60, 70, 80, 128, 128,
     }),
@@ -767,16 +767,16 @@ TEST_CASE("entry byte-count overflow is rejected") {
   // does not overflow and the read fails instead.  Either way it must throw,
   // never overrun.
   std::string tiff;
-  tiffTest::put16(tiff, 0x4949); // "II"
-  tiffTest::put16(tiff, 42);
-  tiffTest::put32(tiff, 8);      // first IFD offset
+  inMemoryTiffBuilder::put16(tiff, 0x4949); // "II"
+  inMemoryTiffBuilder::put16(tiff, 42);
+  inMemoryTiffBuilder::put32(tiff, 8);      // first IFD offset
 
-  tiffTest::put16(tiff, 1);      // one entry
-  tiffTest::put16(tiff, 0x011A); // XResolution
-  tiffTest::put16(tiff, 5);      // RATIONAL
-  tiffTest::put32(tiff, 0x20000001u); // count
-  tiffTest::put32(tiff, 26);     // value offset, just after the IFD
-  tiffTest::put32(tiff, 0);      // next IFD offset
+  inMemoryTiffBuilder::put16(tiff, 1);      // one entry
+  inMemoryTiffBuilder::put16(tiff, 0x011A); // XResolution
+  inMemoryTiffBuilder::put16(tiff, 5);      // RATIONAL
+  inMemoryTiffBuilder::put32(tiff, 0x20000001u); // count
+  inMemoryTiffBuilder::put32(tiff, 26);     // value offset, just after the IFD
+  inMemoryTiffBuilder::put32(tiff, 0);      // next IFD offset
 
   for (int i = 0; i < 8; ++i) {
     tiff.push_back(static_cast<char>(i));
@@ -789,18 +789,18 @@ TEST_CASE("entry byte-count overflow is rejected") {
 TEST_CASE("zero-width images load as empty images") {
   // ImageWidth = 0 used to reach a division by zero.  It must now be accepted
   // and produce an empty image instead of crashing.
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 0 }), // ImageWidth = 0
-    tiffTest::shortField(0x0101, { 1 }), // ImageLength
-    tiffTest::shortField(0x0102, { 8 }), // BitsPerSample
-    tiffTest::shortField(0x0103, { 1 }), // Compression = none
-    tiffTest::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
-    tiffTest::longField (0x0111, { }),   // StripOffsets (generated)
-    tiffTest::shortField(0x0115, { 1 }), // SamplesPerPixel
-    tiffTest::shortField(0x0116, { 1 }), // RowsPerStrip
-    tiffTest::longField (0x0117, { }),   // StripByteCounts (generated)
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 0 }), // ImageWidth = 0
+    inMemoryTiffBuilder::shortField(0x0101, { 1 }), // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 8 }), // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
+    inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+    inMemoryTiffBuilder::shortField(0x0115, { 1 }), // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 1 }), // RowsPerStrip
+    inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
   }, {
-    tiffTest::bytes({ 0 }),
+    inMemoryTiffBuilder::bytes({ 0 }),
   });
 
   std::stringstream stream(tiff);
@@ -821,58 +821,58 @@ namespace {
 
   // Build a 1x1 8-bit grayscale TIFF, replacing any field with the same tag
   // as one of `overrides`.
-  std::string grayTiff(std::vector<tiffTest::Field> overrides = {}) {
-    std::vector<tiffTest::Field> fields{
-      tiffTest::shortField(0x0100, { 1 }), // ImageWidth
-      tiffTest::shortField(0x0101, { 1 }), // ImageLength
-      tiffTest::shortField(0x0102, { 8 }), // BitsPerSample
-      tiffTest::shortField(0x0103, { 1 }), // Compression = none
-      tiffTest::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
-      tiffTest::longField (0x0111, { }),   // StripOffsets (generated)
-      tiffTest::shortField(0x0115, { 1 }), // SamplesPerPixel
-      tiffTest::shortField(0x0116, { 1 }), // RowsPerStrip
-      tiffTest::longField (0x0117, { }),   // StripByteCounts (generated)
+  std::string grayTiff(std::vector<inMemoryTiffBuilder::Field> overrides = {}) {
+    std::vector<inMemoryTiffBuilder::Field> fields{
+      inMemoryTiffBuilder::shortField(0x0100, { 1 }), // ImageWidth
+      inMemoryTiffBuilder::shortField(0x0101, { 1 }), // ImageLength
+      inMemoryTiffBuilder::shortField(0x0102, { 8 }), // BitsPerSample
+      inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+      inMemoryTiffBuilder::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
+      inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+      inMemoryTiffBuilder::shortField(0x0115, { 1 }), // SamplesPerPixel
+      inMemoryTiffBuilder::shortField(0x0116, { 1 }), // RowsPerStrip
+      inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
     };
     for (auto& o : overrides) {
-      std::erase_if(fields, [&](const tiffTest::Field& f) { return f.tag == o.tag; });
+      std::erase_if(fields, [&](const inMemoryTiffBuilder::Field& f) { return f.tag == o.tag; });
       fields.push_back(std::move(o));
     }
-    return tiffTest::buildTiff(fields, { tiffTest::bytes({ 10 }) });
+    return inMemoryTiffBuilder::buildTiff(fields, { inMemoryTiffBuilder::bytes({ 10 }) });
   }
 
   // Build a 1x1 RGB TIFF with the given BitsPerSample values.
   std::string rgbTiff(std::initializer_list<std::uint16_t> bits,
-                      std::vector<tiffTest::Field> extra = {}) {
-    std::vector<tiffTest::Field> fields{
-      tiffTest::shortField(0x0100, { 1 }), // ImageWidth
-      tiffTest::shortField(0x0101, { 1 }), // ImageLength
-      tiffTest::shortField(0x0102, bits),  // BitsPerSample
-      tiffTest::shortField(0x0103, { 1 }), // Compression = none
-      tiffTest::shortField(0x0106, { 2 }), // Photometric = RGB
-      tiffTest::longField (0x0111, { }),   // StripOffsets (generated)
-      tiffTest::shortField(0x0115, { 3 }), // SamplesPerPixel
-      tiffTest::shortField(0x0116, { 1 }), // RowsPerStrip
-      tiffTest::longField (0x0117, { }),   // StripByteCounts (generated)
+                      std::vector<inMemoryTiffBuilder::Field> extra = {}) {
+    std::vector<inMemoryTiffBuilder::Field> fields{
+      inMemoryTiffBuilder::shortField(0x0100, { 1 }), // ImageWidth
+      inMemoryTiffBuilder::shortField(0x0101, { 1 }), // ImageLength
+      inMemoryTiffBuilder::shortField(0x0102, bits),  // BitsPerSample
+      inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+      inMemoryTiffBuilder::shortField(0x0106, { 2 }), // Photometric = RGB
+      inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+      inMemoryTiffBuilder::shortField(0x0115, { 3 }), // SamplesPerPixel
+      inMemoryTiffBuilder::shortField(0x0116, { 1 }), // RowsPerStrip
+      inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
     };
     fields.insert(fields.end(), extra.begin(), extra.end());
-    return tiffTest::buildTiff(fields, { tiffTest::bytes({ 1, 2, 3 }) });
+    return inMemoryTiffBuilder::buildTiff(fields, { inMemoryTiffBuilder::bytes({ 1, 2, 3 }) });
   }
 
 } // namespace
 
 TEST_CASE("missing PhotometricInterpretation defaults to BlackIsZero") {
   // No tag 262: the TIFF default is 1 (BlackIsZero), so the file must load.
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 2 }), // ImageWidth
-    tiffTest::shortField(0x0101, { 2 }), // ImageLength
-    tiffTest::shortField(0x0102, { 8 }), // BitsPerSample
-    tiffTest::shortField(0x0103, { 1 }), // Compression = none
-    tiffTest::longField (0x0111, { }),   // StripOffsets (generated)
-    tiffTest::shortField(0x0115, { 1 }), // SamplesPerPixel
-    tiffTest::shortField(0x0116, { 2 }), // RowsPerStrip
-    tiffTest::longField (0x0117, { }),   // StripByteCounts (generated)
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 2 }), // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 2 }), // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 8 }), // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+    inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+    inMemoryTiffBuilder::shortField(0x0115, { 1 }), // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 2 }), // RowsPerStrip
+    inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
   }, {
-    tiffTest::bytes({ 1, 2, 3, 4 }),
+    inMemoryTiffBuilder::bytes({ 1, 2, 3, 4 }),
   });
 
   std::stringstream stream(tiff);
@@ -886,16 +886,16 @@ TEST_CASE("missing PhotometricInterpretation defaults to BlackIsZero") {
 TEST_CASE("missing BitsPerSample and SamplesPerPixel use the TIFF defaults") {
   // Both tags are optional in TIFF and default to 1.  The default containers
   // must not be empty, otherwise value() throws on a valid file.
-  const std::string tiff = tiffTest::buildTiff({
-    tiffTest::shortField(0x0100, { 1 }), // ImageWidth
-    tiffTest::shortField(0x0101, { 1 }), // ImageLength
-    tiffTest::shortField(0x0103, { 1 }), // Compression = none
-    tiffTest::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
-    tiffTest::longField (0x0111, { }),   // StripOffsets (generated)
-    tiffTest::shortField(0x0116, { 1 }), // RowsPerStrip
-    tiffTest::longField (0x0117, { }),   // StripByteCounts (generated)
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 1 }), // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 1 }), // ImageLength
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 1 }), // Photometric = BlackIsZero
+    inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+    inMemoryTiffBuilder::shortField(0x0116, { 1 }), // RowsPerStrip
+    inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
   }, {
-    tiffTest::bytes({ 0x80 }),
+    inMemoryTiffBuilder::bytes({ 0x80 }),
   });
 
   std::stringstream stream(tiff);
@@ -908,7 +908,7 @@ TEST_CASE("missing BitsPerSample and SamplesPerPixel use the TIFF defaults") {
 }
 
 TEST_CASE("WhiteIsZero samples are inverted") {
-  std::stringstream stream(grayTiff({ tiffTest::shortField(0x0106, { 0 }) }));
+  std::stringstream stream(grayTiff({ inMemoryTiffBuilder::shortField(0x0106, { 0 }) }));
   TiffExporterAny exporter;
   load(stream, std::ref(exporter));
   REQUIRE(exporter.image().width == 1);
@@ -918,14 +918,14 @@ TEST_CASE("WhiteIsZero samples are inverted") {
 TEST_CASE("SamplesPerPixel with several values is rejected") {
   // A malformed entry: SamplesPerPixel is a single SHORT.  This is invalid
   // input, not an unsupported format, so it is not a FormatNotSupportedError.
-  std::stringstream stream(grayTiff({ tiffTest::shortField(0x0115, { 1, 1 }) }));
+  std::stringstream stream(grayTiff({ inMemoryTiffBuilder::shortField(0x0115, { 1, 1 }) }));
   TiffExporterAny exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), std::runtime_error);
 }
 
 TEST_CASE("zero SamplesPerPixel is rejected") {
   // Malformed entry: SamplesPerPixel must be at least 1.
-  std::stringstream stream(grayTiff({ tiffTest::shortField(0x0115, { 0 }) }));
+  std::stringstream stream(grayTiff({ inMemoryTiffBuilder::shortField(0x0115, { 0 }) }));
   TiffExporterAny exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), std::invalid_argument);
 }
@@ -934,8 +934,8 @@ TEST_CASE("out-of-range FillOrder is rejected for bilevel images") {
   // Malformed entry: FillOrder is 1 or 2. FillOrder is only consulted for
   // 1-bit samples, where it is meaningful.
   std::stringstream stream(grayTiff({
-    tiffTest::shortField(0x0102, { 1 }), // BitsPerSample = 1
-    tiffTest::shortField(0x010A, { 3 }), // FillOrder = invalid
+    inMemoryTiffBuilder::shortField(0x0102, { 1 }), // BitsPerSample = 1
+    inMemoryTiffBuilder::shortField(0x010A, { 3 }), // FillOrder = invalid
   }));
   TiffExporterAny exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), std::invalid_argument);
@@ -945,8 +945,8 @@ TEST_CASE("unsupported FillOrder is rejected for bilevel images") {
   // FillOrder = 2 is valid TIFF for 1-bit images but not implemented by the
   // bit unpacker, which assumes MSB-first ordering.
   std::stringstream stream(grayTiff({
-    tiffTest::shortField(0x0102, { 1 }), // BitsPerSample = 1
-    tiffTest::shortField(0x010A, { 2 }), // FillOrder = LSB-to-MSB
+    inMemoryTiffBuilder::shortField(0x0102, { 1 }), // BitsPerSample = 1
+    inMemoryTiffBuilder::shortField(0x010A, { 2 }), // FillOrder = LSB-to-MSB
   }));
   TiffExporterAny exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), FormatNotSupportedError);
@@ -958,8 +958,8 @@ TEST_CASE("FillOrder is ignored for byte-aligned samples") {
   for (const std::uint16_t fillOrder : { std::uint16_t{2}, std::uint16_t{3} }) {
     INFO("FillOrder = " << fillOrder);
     std::stringstream stream(grayTiff({
-      tiffTest::shortField(0x0102, { 8 }),          // BitsPerSample = 8
-      tiffTest::shortField(0x010A, { fillOrder }),
+      inMemoryTiffBuilder::shortField(0x0102, { 8 }),          // BitsPerSample = 8
+      inMemoryTiffBuilder::shortField(0x010A, { fillOrder }),
     }));
     TiffExporterAny exporter;
     REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
@@ -970,7 +970,7 @@ TEST_CASE("FillOrder is ignored for byte-aligned samples") {
 
 TEST_CASE("FillOrder is checked for 1-bit RGB images") {
   std::stringstream stream(rgbTiff({ 1, 1, 1 },
-    { tiffTest::shortField(0x010A, { 2 }) }));
+    { inMemoryTiffBuilder::shortField(0x010A, { 2 }) }));
   TiffExporterAny exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), FormatNotSupportedError);
 }
@@ -978,13 +978,13 @@ TEST_CASE("FillOrder is checked for 1-bit RGB images") {
 TEST_CASE("unsupported PhotometricInterpretation reports FormatNotSupportedError") {
   // Photometric 5 (separated) has no exporter: the dispatcher must report it
   // as an unsupported format, not a generic runtime error.
-  std::stringstream stream(grayTiff({ tiffTest::shortField(0x0106, { 5 }) }));
+  std::stringstream stream(grayTiff({ inMemoryTiffBuilder::shortField(0x0106, { 5 }) }));
   TiffExporterAny exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), FormatNotSupportedError);
 }
 
 TEST_CASE("grayscale exporter rejects PhotometricInterpretation 2") {
-  std::stringstream stream(grayTiff({ tiffTest::shortField(0x0106, { 2 }) }));
+  std::stringstream stream(grayTiff({ inMemoryTiffBuilder::shortField(0x0106, { 2 }) }));
   TiffExporterGray<std::uint8_t> exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), FormatNotSupportedError);
 }
@@ -1011,7 +1011,7 @@ TEST_CASE("RGB with unequal BitsPerSample values is rejected") {
 
 TEST_CASE("RGB with a mismatched SampleFormat count is rejected") {
   std::stringstream stream(
-    rgbTiff({ 8, 8, 8 }, { tiffTest::shortField(0x0153, { 1 }) }));
+    rgbTiff({ 8, 8, 8 }, { inMemoryTiffBuilder::shortField(0x0153, { 1 }) }));
   TiffExporterRgb<std::uint8_t> exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), FormatNotSupportedError);
 }

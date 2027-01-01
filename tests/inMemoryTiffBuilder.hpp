@@ -1,7 +1,7 @@
 // BSD 2-Clause License
 // Copyright (c) 2026 Daniel Moreno
 //
-// Small helpers for the TIFF tests.
+// Helpers for building synthetic TIFF files in memory for the tests.
 //
 // The TIFF files used by these tests are built in memory at runtime so that
 // the tests do not need any external tool or library.  Everything is written
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace tiffTest {
+namespace inMemoryTiffBuilder {
 
   inline void put16(std::string& out, std::uint16_t value) {
     out.push_back(static_cast<char>(value & 0xff));
@@ -130,11 +130,11 @@ namespace tiffTest {
     for (const auto& field : fields) {
       const std::uint32_t unit = typeSize(field.type);
       if (unit == 0) {
-        throw std::runtime_error("tiffTest::buildTiff: unsupported field type");
+        throw std::runtime_error("inMemoryTiffBuilder::buildTiff: unsupported field type");
       }
       const std::size_t expected = static_cast<std::size_t>(field.count) * unit;
       if (field.raw.size() != expected) {
-        throw std::runtime_error("tiffTest::buildTiff: field raw size mismatch");
+        throw std::runtime_error("inMemoryTiffBuilder::buildTiff: field raw size mismatch");
       }
     }
 
@@ -222,4 +222,4 @@ namespace tiffTest {
     return std::vector<std::uint8_t>(values.begin(), values.end());
   }
 
-} // namespace tiffTest
+} // namespace inMemoryTiffBuilder
