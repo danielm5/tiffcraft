@@ -53,22 +53,26 @@ namespace netpbm {
   using RGB8 = RGB<uint8_t>;
   using RGB16 = RGB<uint16_t>;
   using RGB32 = RGB<uint32_t>;
+  using RGB64 = RGB<uint64_t>;
 
   template <typename T>
   struct Image {
       int width;
       int height;
-      size_t maxval;
+      // Largest sample value; 64-bit samples carry a maxval of 2^64 - 1.
+      uint64_t maxval;
       std::vector<T> pixels;
   };
 
   using Image8 = Image<uint8_t>;
   using Image16 = Image<uint16_t>;
   using Image32 = Image<uint32_t>;
+  using Image64 = Image<uint64_t>;
 
   using ImageRgb8 = Image<RGB8>;
   using ImageRgb16 = Image<RGB16>;
   using ImageRgb32 = Image<RGB32>;
+  using ImageRgb64 = Image<RGB64>;
 
   template <typename>
   struct is_rgb : std::false_type {};
@@ -119,10 +123,15 @@ namespace netpbm {
         throw std::runtime_error{"Unexpected end of pixel data"};
       }
 
-      unsigned long value = 0;
+      // Parse each pixel value as uint64_t to preserve the full 64-bit range.
+      uint64_t value = 0;
       const char* start = cursor;
       while (cursor != end && *cursor >= '0' && *cursor <= '9') {
-        value = value * 10 + static_cast<unsigned>(*cursor - '0');
+        const uint64_t digit = static_cast<uint64_t>(*cursor - '0');
+        if (value > (std::numeric_limits<uint64_t>::max() - digit) / 10) {
+          throw std::runtime_error{"Pixel value overflows 64 bits"};
+        }
+        value = value * 10 + digit;
         ++cursor;
       }
       if (cursor == start) {
@@ -190,7 +199,7 @@ namespace netpbm {
     wh >> width >> height;
 
     // Read max value
-    size_t maxval = 1;
+    uint64_t maxval = 1;
     if constexpr (!std::is_same_v<PixelType, bool>) {
       const auto maxvalStr = readLine();
       if (maxvalStr.empty()) {
@@ -280,11 +289,12 @@ namespace netpbm {
     // Write pixel data
     for (const auto& pixel : image.pixels) {
       if constexpr (is_rgb_v<PixelType>) {
-        file << static_cast<unsigned long int>(pixel.r) << " "
-             << static_cast<unsigned long int>(pixel.g) << " "
-             << static_cast<unsigned long int>(pixel.b) << "\n";
+        // Write through uint64_t so every sample keeps its full range.
+        file << static_cast<uint64_t>(pixel.r) << " "
+             << static_cast<uint64_t>(pixel.g) << " "
+             << static_cast<uint64_t>(pixel.b) << "\n";
       } else {
-        file << static_cast<unsigned long int>(pixel) << "\n";
+        file << static_cast<uint64_t>(pixel) << "\n";
       }
     }
   }

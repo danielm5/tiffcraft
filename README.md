@@ -22,7 +22,7 @@ TiffCraft is designed based on the following principles:
 # Usage
 
 For quick access to TIFF image pixel data with individual pixels aligned to
-word boundaries (i.e. 8 bits, 16 bits, or 32 bits), you could use code like
+word boundaries (i.e. 8 bits, 16 bits, 32 bits, or 64 bits), you could use code like
 the following:
 
 ```C++
@@ -42,9 +42,9 @@ int main(int argc, char* argv[]) {
 ```
 
 TiffExporterAny will decode and convert pixels to a flat-buffer (i.e.
- `std::vector<std::byte>`) with 1, 2, or 4 bytes per sample the source pixel
+ `std::vector<std::byte>`) with 1, 2, 4, or 8 bytes per sample the source pixel
 format. For example, an image with 2-bits per sample is exported as an 8-bit
-image.
+image, and a 64-bit grayscale or RGB image is exported with 64-bit samples.
 
 TiffCraft is header-only and can be consumed by copying the headers into
 your project. No build step required: no compiled artifact, no link step, and
@@ -136,6 +136,11 @@ TiffCraft supports the following features:
   - Read and display image metadata
   - Bilevel, grayscale, palette-color, RGB, and YCbCr images
     - Varying number of bits per sample
+    - Grayscale and RGB images support 1 to 64 bits per sample; samples are
+      scaled (truncating) to the next power-of-two byte width (8, 16, 32, or
+      64 bits), and 64-bit samples are copied bit-exactly
+    - Palette-color images support up to 16 bits per sample; palettes with
+      more than 16 bits per sample are not supported
     - RGB images are supported only for 3-channel images (no extra samples)
     - YCbCr images are converted to RGB on export. All spec-legal subsampling
       factors ([1,1], [2,1], [2,2], [4,1], [4,2] and [4,4]) are supported for
