@@ -27,7 +27,7 @@
 // TiffExporter.hpp
 // ================
 // The classes in this file are used to read TIFF pixel data in various formats
-// and copy them to a simple flat-buffer of 8, 16, or 32 bits per channel. This
+// and copy them to a simple flat-buffer of 8, 16, 32, or 64 bits per channel. This
 // pre-processing step can be useful for converting TIFF images into a more
 // manageable format for further processing or analysis.
 //
@@ -387,7 +387,7 @@ namespace TiffCraft
     constexpr static Type defaultValue = 1;
     BitsPerSample(Container vec = Container{defaultValue}) : TagVector{std::move(vec)} {
       for (const auto& v : values()) {
-        if (v < 1 || v > 32) {
+        if (v < 1 || v > 64) {
           throw std::invalid_argument{"Invalid BitsPerSample value"};
         }
       }
@@ -943,65 +943,88 @@ namespace TiffCraft
       const size_t rectStride = roundUpDiv(
         checkedMul(rectSize.width, channels, bitsPerSample), 8);
 
-      // Calculate the maximum source and destination values
-      constexpr size_t maxDstValue = std::numeric_limits<DstType>::max();
-      const size_t maxSrcValue = bitsPerSample < sizeof(size_t) * 8
-        ? (size_t(1) << bitsPerSample) - 1 : std::numeric_limits<size_t>::max();
+      // Calculate the maximum source and destination values. Both are kept as
+      // 64-bit quantities so that depths above 32 bits and destination types
+      // wider than size_t are handled correctly on every platform.
+      constexpr uint64_t kMaxDstValue64 = std::numeric_limits<DstType>::max();
+      const uint64_t maxSrcValue64 = bitsPerSample < 64
+        ? (uint64_t{1} << bitsPerSample) - 1
+        : std::numeric_limits<uint64_t>::max();
 
       // TODO: if DstType is small create a lookup table for the conversion to
       //       avoid repeated division
 
-      // Operator to map from the source value range to the destination value
-      // range, or apply a user-provided unary
-      auto op = [&](DstType value) {
-        if constexpr (std::is_same_v<UnaryOp, std::nullptr_t>) {
-          // Scale the value to the destination range
-          return static_cast<DstType>((value * maxDstValue) / maxSrcValue);
-        } else {
-          // Apply the user-provided unary operation
-          return std::invoke(unaryOp, value);
-        }
-      };
-      using OpType = decltype(op);
-
       // Create an unpacker for the source data based on the compression type
+      // (declared before copyRects, which captures it by reference)
       Unpacker unpacker{ get<Compression>(ifd).value(), channels, bitsPerSample };
 
-      // Copy the pixel data from the source rectangles
-      for (size_t plane = 0; plane < planes; ++plane) {
-        Image& image = images.size() > 1 ? images[plane] : images.front();
-        const size_t dstPlane = images.size() > 1 ? 0 : plane;
+      // Copy the pixel data from the source rectangles using the given
+      // per-sample operator.
+      auto copyRects = [&](auto&& sampleOp) {
+        // Copy the pixel data from the source rectangles
+        for (size_t plane = 0; plane < planes; ++plane) {
+          Image& image = images.size() > 1 ? images[plane] : images.front();
+          const size_t dstPlane = images.size() > 1 ? 0 : plane;
 
-        const size_t subsampleX = roundUpDiv(width, image.width);
-        const size_t subsampleY = roundUpDiv(height, image.height);
-        const size_t planeWidth = roundUpDiv(rectSize.width, subsampleX);
-        const size_t planeHeight = roundUpDiv(rectSize.height, subsampleY);
-        const size_t planeStride = roundUpDiv(rectStride, subsampleX);
+          const size_t subsampleX = roundUpDiv(width, image.width);
+          const size_t subsampleY = roundUpDiv(height, image.height);
+          const size_t planeWidth = roundUpDiv(rectSize.width, subsampleX);
+          const size_t planeHeight = roundUpDiv(rectSize.height, subsampleY);
+          const size_t planeStride = roundUpDiv(rectStride, subsampleX);
 
-        RectSize currRectSize;
-        for (size_t rectY = 0; rectY < rectDown; ++rectY) {
-          const size_t dstRow = rectY * planeHeight;
-          currRectSize.height = std::min(planeHeight, image.height - dstRow);
-          for (size_t rectX = 0; rectX < rectAcross; ++rectX) {
-            const size_t dstCol = rectX * planeWidth;
-            currRectSize.width = std::min(planeWidth, image.width - dstCol);
-            const auto& rect = getRect(plane, rectY, rectX);
-            const auto& rectData = unpacker.isPacked()
-              ? unpacker.unpackRectangle(rect, currRectSize) : rect;
-            copyRectangle<SrcType, DstType, OpType>(
-              rectData,                    // source pixel data
-              currRectSize,                // source rectangle size
-              channels,                    // source image channels
-              planeStride,                 // source image stride
-              bitsPerSample,               // source image bits per sample
-              equalsHostByteOrder,         // source data byte order
-              image,                       // destination image
-              dstPlane,                    // destination plane
-              dstCol,                      // destination column
-              dstRow,                      // destination row
-              op);
+          RectSize currRectSize;
+          for (size_t rectY = 0; rectY < rectDown; ++rectY) {
+            const size_t dstRow = rectY * planeHeight;
+            currRectSize.height = std::min(planeHeight, image.height - dstRow);
+            for (size_t rectX = 0; rectX < rectAcross; ++rectX) {
+              const size_t dstCol = rectX * planeWidth;
+              currRectSize.width = std::min(planeWidth, image.width - dstCol);
+              const auto& rect = getRect(plane, rectY, rectX);
+              const auto& rectData = unpacker.isPacked()
+                ? unpacker.unpackRectangle(rect, currRectSize) : rect;
+              copyRectangle<SrcType, DstType>(
+                rectData,                    // source pixel data
+                currRectSize,                // source rectangle size
+                channels,                    // source image channels
+                planeStride,                 // source image stride
+                bitsPerSample,               // source image bits per sample
+                equalsHostByteOrder,         // source data byte order
+                image,                       // destination image
+                dstPlane,                    // destination plane
+                dstCol,                      // destination column
+                dstRow,                      // destination row
+                sampleOp);
+            }
           }
         }
+      };
+
+      if constexpr (std::is_same_v<UnaryOp, std::nullptr_t>) {
+        if (maxSrcValue64 == kMaxDstValue64) {
+          // Identity scaling: the source and destination ranges coincide, so
+          // the sample value is returned unchanged. The selection is made
+          // once per call here, keeping the per-sample path branch-free.
+          copyRects([](DstType value) { return value; });
+        } else if constexpr (sizeof(DstType) > sizeof(uint32_t)) {
+          // Destinations wider than 32 bits: scale with an exact,
+          // overflow-safe multiply-then-divide.
+          copyRects([maxSrcValue64](DstType value) {
+            return static_cast<DstType>(
+              (static_cast<uint128_t>(value) * kMaxDstValue64) / maxSrcValue64);
+          });
+        } else {
+          // Destinations of 32 bits or less: scale with a truncating
+          // multiply-then-divide, evaluated in 64-bit arithmetic.
+          constexpr uint32_t kMaxDstValue32{ static_cast<uint32_t>(kMaxDstValue64) };
+          const uint32_t maxSrcValue32{ static_cast<uint32_t>(maxSrcValue64) };
+          copyRects([maxSrcValue32](DstType value) {
+            return static_cast<DstType>(
+              (static_cast<uint64_t>(value) * kMaxDstValue32) / maxSrcValue32);
+          });
+        }
+      } else {
+        // Apply the user-provided unary operation
+        copyRects([&unaryOp](DstType value) { return std::invoke(unaryOp, value); });
       }
     }
 
@@ -1632,6 +1655,10 @@ namespace TiffCraft
           tryToExport<TiffExporterGray<uint32_t,uint8_t>>(header, ifd, imageData);
         } else if (bitsPerSample == 32) {
           tryToExport<TiffExporterGray<uint32_t>>(header, ifd, imageData);
+        } else if (bitsPerSample <= 63) {
+          tryToExport<TiffExporterGray<uint64_t,uint8_t>>(header, ifd, imageData);
+        } else if (bitsPerSample == 64) {
+          tryToExport<TiffExporterGray<uint64_t>>(header, ifd, imageData);
         }
       } else if (photometricInterpretation == 2) {
         // RGB image types
@@ -1645,6 +1672,10 @@ namespace TiffCraft
           tryToExport<TiffExporterRgb<uint32_t,uint8_t>>(header, ifd, imageData);
         } else if (bitsPerSample == 32) {
           tryToExport<TiffExporterRgb<uint32_t>>(header, ifd, imageData);
+        } else if (bitsPerSample <= 63) {
+          tryToExport<TiffExporterRgb<uint64_t,uint8_t>>(header, ifd, imageData);
+        } else if (bitsPerSample == 64) {
+          tryToExport<TiffExporterRgb<uint64_t>>(header, ifd, imageData);
         }
       } else if (photometricInterpretation == 3) {
         // palette-color image types

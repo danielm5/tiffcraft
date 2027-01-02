@@ -129,12 +129,67 @@ uint64_t readSample(const uint8_t* buf, uint32_t row, uint32_t rectWidth,
     std::memcpy(&v, buf + (size_t(row) * rectWidth * sppInRect + sampleInRow) * 4, 4);
     return v;
   }
+  if (bps == 64) {
+    uint64_t v = 0;
+    std::memcpy(&v, buf + (size_t(row) * rectWidth * sppInRect + sampleInRow) * 8, 8);
+    return v;
+  }
   return readPackedSample(buf, row, rectWidth, sppInRect, bps, sampleInRow, fillOrder);
+}
+
+// Exact (v * maxDst) / maxSrc for 64-bit operands: 32-bit limb
+// multiplication into a manual 128-bit intermediate + long division.
+// Precondition: v <= maxSrc.
+uint64_t scaleExactWide(uint64_t v, uint64_t maxDst, uint64_t maxSrc) {
+  // Product limbs
+  const uint64_t aLow = v & 0xffffffffu, aHigh = v >> 32;
+  const uint64_t bLow = maxDst & 0xffffffffu, bHigh = maxDst >> 32;
+  const uint64_t ll = aLow * bLow;
+  const uint64_t lh = aLow * bHigh;
+  const uint64_t hl = aHigh * bLow;
+  const uint64_t hh = aHigh * bHigh;
+  const uint64_t mid = (lh & 0xffffffffu) + (hl & 0xffffffffu) + (ll >> 32);
+  const uint64_t lo = (mid << 32) | (ll & 0xffffffffu);
+  const uint64_t hi = hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
+
+  // hi < maxSrc and the quotient fits in 64 bits (v <= maxSrc); long-divide
+  // bit by bit over the low limb, remainder always < maxSrc.
+  uint64_t quotient = 0;
+  uint64_t remainder = hi;
+  for (int bit = 63; bit >= 0; --bit) {
+    const uint64_t carry = remainder >> 63;
+    remainder = (remainder << 1) | ((lo >> bit) & 1);
+    bool subtract;
+    if (carry != 0) {
+      // Pre-shift value >= 2^64 > maxSrc; the subtraction wraps onto the
+      // true remainder (which is < maxSrc < 2^64).
+      remainder -= maxSrc;
+      subtract = true;
+    } else {
+      subtract = remainder >= maxSrc;
+      if (subtract) {
+        remainder -= maxSrc;
+      }
+    }
+    if (subtract) {
+      quotient |= uint64_t{1} << bit;
+    }
+  }
+  return quotient;
 }
 
 uint64_t scaleValue(uint64_t v, uint32_t bps, uint64_t maxDst) {
   const uint64_t maxSrc = (bps >= 64) ? ~uint64_t{0} : ((uint64_t{1} << bps) - 1);
-  return v * maxDst / maxSrc;
+  if (maxSrc == maxDst) {
+    return v; // identity shortcut (mirrors TiffExporter.hpp)
+  }
+  if (maxDst <= 0xffffffffull) {
+    // Historical path: bps <= 32 here, so the product fits in 64 bits.
+    return v * maxDst / maxSrc;
+  }
+  // 64-bit destination: compute v * maxDst / maxSrc exactly via a manual
+  // 128-bit intermediate (32-bit limb multiplication + long division).
+  return scaleExactWide(v, maxDst, maxSrc);
 }
 
 template <typename T>
@@ -208,7 +263,7 @@ bool processRow(const std::filesystem::path& testsDir, const Row& row,
   // Tag gate (fail row if violated: manifest is stale)
   auto fail = [&err](const std::string& m) { err = m; return false; };
   if (spp == 0) return fail("SamplesPerPixel is 0");
-  if (bps < 1 || bps > 32) return fail("BitsPerSample out of range");
+  if (bps < 1 || bps > 64) return fail("BitsPerSample out of range");
   if (compression != 1 && compression != 32773) return fail("unsupported compression");
   if (sampleFormat != 1) return fail("SampleFormat is not unsigned (first value)");
   // Note: only the first BitsPerSample/SampleFormat values are checked
@@ -244,9 +299,10 @@ bool processRow(const std::filesystem::path& testsDir, const Row& row,
   } else if (isPalette) {
     dstBits = bps <= 8 ? 8 : 16;
   } else {
-    dstBits = bps <= 8 ? 8 : bps <= 16 ? 16 : 32;
+    dstBits = bps <= 8 ? 8 : bps <= 16 ? 16 : bps <= 32 ? 32 : 64;
   }
-  const uint64_t maxDst = dstBits == 8 ? 255ull : dstBits == 16 ? 65535ull : 4294967295ull;
+  const uint64_t maxDst = dstBits == 8 ? 255ull : dstBits == 16 ? 65535ull
+    : dstBits == 32 ? 4294967295ull : ~uint64_t{0};
   const bool isBoolGray = isGray && bps == 1;
 
   // YCbCr via libtiff RGBA conversion
@@ -435,11 +491,13 @@ bool processRow(const std::filesystem::path& testsDir, const Row& row,
     } else if (isGray) {
       if (dstBits == 8) writeGray<uint8_t>(outPath.string(), width, height, out);
       else if (dstBits == 16) writeGray<uint16_t>(outPath.string(), width, height, out);
-      else writeGray<uint32_t>(outPath.string(), width, height, out);
+      else if (dstBits == 32) writeGray<uint32_t>(outPath.string(), width, height, out);
+      else writeGray<uint64_t>(outPath.string(), width, height, out);
     } else {
       if (dstBits == 8) writeRgb<uint8_t>(outPath.string(), width, height, out);
       else if (dstBits == 16) writeRgb<uint16_t>(outPath.string(), width, height, out);
-      else writeRgb<uint32_t>(outPath.string(), width, height, out);
+      else if (dstBits == 32) writeRgb<uint32_t>(outPath.string(), width, height, out);
+      else writeRgb<uint64_t>(outPath.string(), width, height, out);
     }
   } catch (const std::exception& e) {
     err = e.what();

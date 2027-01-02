@@ -46,10 +46,19 @@ Given a version number MAJOR.MINOR.PATCH, increment the:
   direct packet-level unit tests.
 - `cgohlke/imagecodecs-samples` TIFF test images (CC-BY-4.0) as the pinned
   `tests/imagecodecs-samples` submodule (332 files), with libtiff-generated
-  references for the 109 exporter-supported IFDs in
+  references for the 122 exporter-supported IFDs in
   `tests/reference_images/imagecodecs/`, a dedicated `TiffExporterAny`
   imagecodecs test case, and the generated inventory in
   `tests/IMAGECODECS_TEST_IMAGES.md` (`tests/generate_imagecodecs_test_images.py`).
+- 64-bit unsigned sample support in the Gray and RGB exporters:
+  `BitsPerSample` now accepts 1 to 64, grayscale and RGB images with 33 to
+  63 bits per sample are scaled exactly into 64-bit destination samples with
+  an overflow-safe multiply-then-divide in `uint128_t` (native 128-bit
+  arithmetic where available, with a portable limb implementation otherwise),
+  and 64-bit samples are copied bit-exactly (including
+  `WhiteIsZero` inversion at 0 and 2^64-1). Palette-color images remain
+  limited to 16 bits per sample. Nine `imagecodecs-samples` corpus files
+  (13 IFDs) moved from expected-failure to supported.
 - Human-readable descriptions for photometric interpretation, compression, and
   planar configuration values in `tiff_info`, backed by the new
   `photometricInterpretationName`, `compressionName`, and

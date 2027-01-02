@@ -90,6 +90,12 @@
 #  define TIFFCRAFT_HAS_STDCKDINT 0
 #endif
 
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(__SIZEOF_INT128__)
+# include <intrin.h>
+# pragma intrinsic(_umul128)
+# pragma intrinsic(_udiv128)
+#endif
+
 namespace TiffCraft {
 
   // TiffCraft version
@@ -263,6 +269,133 @@ namespace TiffCraft {
     });
   }
 
+#if defined(__SIZEOF_INT128__)
+  //! \brief A 128-bit unsigned integer type (compiler-provided where available).
+  using uint128_t = unsigned __int128;
+#else
+  //! \brief A portable implementation of a 128-bit unsigned integer type.
+  struct uint128_t {
+    uint64_t low;
+    uint64_t high;
+
+    //! \brief Default constructor for uint128_t.
+    constexpr uint128_t() noexcept : low{}, high{} {}
+
+    //! \brief Construct a uint128_t from a 64-bit unsigned integer.
+    constexpr uint128_t(uint64_t u64) noexcept : low{u64}, high{0} {}
+
+    //! \brief Convert a uint128_t to a 64-bit unsigned integer, truncating
+    //!        any bits above the low 64.
+    explicit constexpr operator uint64_t() const noexcept {
+      return low;
+    }
+
+    uint128_t operator*(uint64_t other) const noexcept {
+#if defined(_MSC_VER) && defined(_M_X64)
+      uint128_t result;
+      result.low = _umul128(low, other, &result.high);
+      result.high += high * other;
+      return result;
+#else
+      return multiplyBy64_portable(other);
+#endif
+    }
+
+    //! \brief Divide by a 64-bit value. \p other must be nonzero.
+     uint128_t operator/(uint64_t other) const noexcept {
+#if defined(_MSC_VER) && defined(_M_X64)
+      uint128_t result;
+      uint64_t remainder;
+      if (high < other) {
+        result.low = _udiv128(high, low, other, &remainder);
+        result.high = 0;
+      } else {
+        result.high = high / other;
+        remainder = high % other;
+        result.low = _udiv128(remainder, low, other, &remainder);
+      }
+      return result;
+#else
+      return divideBy64_portable(other);
+#endif
+    }
+
+    uint128_t multiplyBy64_portable(uint64_t other) const noexcept {
+      const uint64_t a0 = static_cast<uint32_t>(low);
+      const uint64_t a1 = low >> 32;
+      const uint64_t b0 = static_cast<uint32_t>(other);
+      const uint64_t b1 = other >> 32;
+
+      const uint64_t p00 = a0 * b0;
+      const uint64_t p01 = a0 * b1;
+      const uint64_t p10 = a1 * b0;
+      const uint64_t p11 = a1 * b1;
+
+      const uint64_t middle =
+          (p00 >> 32) +
+          static_cast<uint32_t>(p01) +
+          static_cast<uint32_t>(p10);
+
+      uint128_t result;
+      result.low = (middle << 32) | static_cast<uint32_t>(p00);
+      result.high = p11 + (p01 >> 32) + (p10 >> 32) + (middle >> 32)
+                  + high * other;
+
+      return result;
+    }
+
+    //! \brief Portable division by a 64-bit value. \p other must be nonzero.
+    uint128_t divideBy64_portable(uint64_t other) const noexcept {
+      uint128_t result{};
+
+      if ((other >> 32) == 0) {
+        const uint32_t divisor = static_cast<uint32_t>(other);
+        uint64_t remainder = high;
+        result.high = remainder / divisor;
+        remainder = ((remainder % divisor) << 32) | (low >> 32);
+        result.low = remainder / divisor;
+        remainder = ((remainder % divisor) << 32) | static_cast<uint32_t>(low);
+        result.low = (result.low << 32) | (remainder / divisor);
+        return result;
+      }
+
+      // Divide the high limb with a single 64-bit division, leaving a
+      // remainder smaller than the divisor; the remaining quotient fits
+      // in 64 bits, so the bit loop runs over the low limb alone.
+      uint64_t remainder;
+      if (high < other) {
+        remainder = high;
+      } else {
+        result.high = high / other;
+        remainder = high % other;
+      }
+
+      uint64_t quotientLow = 0;
+      for (int bit = 63; bit >= 0; --bit) {
+        const uint64_t nextBit = (low >> bit) & 1;
+        const uint64_t carry = remainder >> 63;
+        remainder = (remainder << 1) | nextBit;
+        bool subtract;
+        if (carry != 0) {
+          remainder -= other;
+          subtract = true;
+        } else {
+          subtract = remainder >= other;
+          if (subtract) {
+            remainder -= other;
+          }
+        }
+        if (subtract) {
+          quotientLow |= uint64_t{1} << bit;
+        }
+      }
+      result.low = quotientLow;
+
+      return result;
+    }
+  };
+#endif
+
   //! \brief Safely cast a value from one type to another, throwing an exception
   //!        if the value cannot be represented in the destination type.
   //! \tparam To The destination type.
@@ -329,6 +462,8 @@ namespace TiffCraft {
     && !std::is_same_v<std::remove_cv_t<T>, char16_t>
     && !std::is_same_v<std::remove_cv_t<T>, char32_t>;
 
+#if !TIFFCRAFT_HAS_STDCKDINT
+
   //! \brief Add two integers, checking for overflow without throwing.
   //! \tparam T The integer type of the result.
   //! \tparam A The integer type of the first operand.
@@ -340,16 +475,7 @@ namespace TiffCraft {
   //! \return true if the sum cannot be represented in T, false otherwise.
   template <typename T, typename A, typename B>
     requires checked_integer<T> && checked_integer<A> && checked_integer<B>
-  bool ckd_add(T& result, A a, B b) noexcept {
-#if TIFFCRAFT_HAS_STDCKDINT
-
-    return ::ckd_add(&result, a, b);
-
-#elif defined(__GNUC__) || defined(__clang__)
-
-    return __builtin_add_overflow(a, b, &result);
-
-#else
+  bool ckd_add_portable(T& result, A a, B b) noexcept {
     using U = std::uintmax_t;
 
     // Convert to signed magnitude without overflowing.
@@ -412,7 +538,6 @@ namespace TiffCraft {
     }
 
     return false;
-#endif
   }
 
   //! \brief Multiply two integers, checking for overflow without throwing.
@@ -426,15 +551,7 @@ namespace TiffCraft {
   //! \return true if the product cannot be represented in T, false otherwise.
   template <typename T, typename A, typename B>
     requires checked_integer<T> && checked_integer<A> && checked_integer<B>
-  bool ckd_mul(T& result, A a, B b) noexcept {
-#if TIFFCRAFT_HAS_STDCKDINT
-    // C++23 or later
-    return ::ckd_mul(&result, a, b);
-#elif defined(__GNUC__) || defined(__clang__)
-    // GCC and Clang
-    return __builtin_mul_overflow(a, b, &result);
-#else
-    // Portable fallback.
+  bool ckd_mul_portable(T& result, A a, B b) noexcept {
     auto magnitude = []<typename I>(I value) -> std::uintmax_t {
       using U = std::make_unsigned_t<I>;
       const U u = static_cast<U>(value);
@@ -482,8 +599,48 @@ namespace TiffCraft {
     }
 
     return false;
+  }
+
+  //! \brief Add two integers, checking for overflow without throwing.
+  //! \tparam T The integer type of the result.
+  //! \tparam A The integer type of the first operand.
+  //! \tparam B The integer type of the second operand.
+  //! \param[out] result Receives the sum when it fits in T; the stored value
+  //!             is unspecified if the addition overflows.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return true if the sum cannot be represented in T, false otherwise.
+  template <typename T, typename A, typename B>
+    requires checked_integer<T> && checked_integer<A> && checked_integer<B>
+  bool ckd_add(T* result, A a, B b) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_add_overflow(a, b, result);
+#else
+    return ckd_add_portable(*result, a, b);
 #endif
   }
+
+  //! \brief Multiply two integers, checking for overflow without throwing.
+  //! \tparam T The integer type of the result.
+  //! \tparam A The integer type of the first operand.
+  //! \tparam B The integer type of the second operand.
+  //! \param[out] result Receives the product when it fits in T; the stored
+  //!             value is unspecified if the multiplication overflows.
+  //! \param[in] a The first integer.
+  //! \param[in] b The second integer.
+  //! \return true if the product cannot be represented in T, false otherwise.
+  template <typename T, typename A, typename B>
+    requires checked_integer<T> && checked_integer<A> && checked_integer<B>
+  bool ckd_mul(T* result, A a, B b) noexcept {
+#if defined(__GNUC__) || defined(__clang__)
+    return __builtin_mul_overflow(a, b, result);
+#else
+    return ckd_mul_portable(*result, a, b);
+#endif
+  }
+#else
+# undef TIFFCRAFT_HAS_STDCKDINT
+#endif // !TIFFCRAFT_HAS_STDCKDINT
 
   //! \brief Safely add two integers, throwing an exception on overflow.
   //! \tparam A The type of the first operand and of the result.
@@ -500,7 +657,7 @@ namespace TiffCraft {
     requires checked_integer<A> && checked_integer<B>
   A checkedSum(A a, B b) {
     A result;
-    if (ckd_add(result, a, b)) {
+    if (ckd_add(&result, a, b)) {
       throw std::overflow_error{"integer overflow"};
     }
     return result;
@@ -521,7 +678,7 @@ namespace TiffCraft {
     requires checked_integer<A> && checked_integer<B>
   A checkedMul(A a, B b) {
     A result;
-    if (ckd_mul(result, a, b)) {
+    if (ckd_mul(&result, a, b)) {
       throw std::overflow_error{"integer overflow"};
     }
     return result;
@@ -1390,5 +1547,3 @@ namespace TiffCraft {
   }
 
 } // namespace TiffCraft
-
-#undef TIFFCRAFT_HAS_STDCKDINT

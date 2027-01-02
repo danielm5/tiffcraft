@@ -62,6 +62,10 @@ void compareToReference(
   auto refImg = netpbm::read<PixelType>(refFilePath.string());
   const int channels = netpbm::is_rgb_v<PixelType> ? 3 : 1;
   const int bitDepth = 8 * sizeof(PixelType) / channels;
+  // Integer absolute difference: exact for every sample width, including
+  // 64-bit samples.
+  const uint64_t maxMargin = static_cast<uint64_t>(margin);
+  auto diff = [](uint64_t a, uint64_t b) { return a > b ? a - b : b - a; };
   REQUIRE (image.width == refImg.width);
   REQUIRE (image.height == refImg.height);
   REQUIRE (image.channels == channels);
@@ -82,10 +86,10 @@ void compareToReference(
         const auto red = pixel[0 * image.chanStride / sizeof(T)];
         const auto green = pixel[1 * image.chanStride / sizeof(T)];
         const auto blue = pixel[2 * image.chanStride / sizeof(T)];
-        const double rDiff = std::abs(double(refRow[col].r) - red);
-        const double gDiff = std::abs(double(refRow[col].g) - green);
-        const double bDiff = std::abs(double(refRow[col].b) - blue);
-        if (rDiff > margin || gDiff > margin || bDiff > margin) {
+        const uint64_t rDiff = diff(refRow[col].r, red);
+        const uint64_t gDiff = diff(refRow[col].g, green);
+        const uint64_t bDiff = diff(refRow[col].b, blue);
+        if (rDiff > maxMargin || gDiff > maxMargin || bDiff > maxMargin) {
           ++numErrors;
           if (numErrors <= 10) {
             std::cerr << "Pixel mismatch at (" << col << ", " << h << "): "
@@ -122,7 +126,7 @@ void compareToReference(
       const auto* refRow = refPixels + h * refImg.width;
       for (size_t col = 0; col < image.width; ++col) {
         const auto* pixel = row + col * image.colStride / sizeof(T);
-        if (std::abs(double(refRow[col]) - pixel[0]) > margin) {
+        if (diff(refRow[col], pixel[0]) > maxMargin) {
           ++numErrors;
           if (numErrors <= 10) {
             std::cerr << "Pixel mismatch at (" << col << ", " << h << "): "
@@ -181,6 +185,11 @@ void TestExporter(const std::vector<TestFileCase>& testCases,
       continue;
     } catch (const std::exception&) { /* ignore */ }
 
+    try { // Gray 64bits
+      compareToReference<uint64_t>(image, refFilePath, effectiveMargin.value_or(0));
+      continue;
+    } catch (const std::exception&) { /* ignore */ }
+
     try { // RGB 8bits
       compareToReference<netpbm::RGB8>(image, refFilePath, effectiveMargin.value_or(1));
       continue;
@@ -193,6 +202,11 @@ void TestExporter(const std::vector<TestFileCase>& testCases,
 
     try { // RGB 32bits
       compareToReference<netpbm::RGB32>(image, refFilePath, effectiveMargin.value_or(0));
+      continue;
+    } catch (const std::exception&) { /* ignore */ }
+
+    try { // RGB 64bits
+      compareToReference<netpbm::RGB64>(image, refFilePath, effectiveMargin.value_or(0));
       continue;
     } catch (const std::exception&) { /* ignore */ }
 

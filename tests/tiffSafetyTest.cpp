@@ -272,19 +272,66 @@ TEST_CASE("checkedMul accepts mixed operand types and returns the first type") {
 
 TEST_CASE("ckd_add and ckd_mul check against the result type") {
   int8_t i = 0;
-  CHECK_FALSE(ckd_add(i, uint16_t{100}, 27));
+  CHECK_FALSE(ckd_add(&i, uint16_t{100}, 27));
   CHECK(i == 127);
-  CHECK(ckd_add(i, uint16_t{100}, 28));
-  CHECK_FALSE(ckd_mul(i, int{-16}, int{8}));
+  CHECK(ckd_add(&i, uint16_t{100}, 28));
+  CHECK_FALSE(ckd_mul(&i, int{-16}, int{8}));
   CHECK(i == -128);
-  CHECK(ckd_mul(i, int{16}, int{8}));
+  CHECK(ckd_mul(&i, int{16}, int{8}));
 
   uint8_t u = 0;
-  CHECK_FALSE(ckd_add(u, int{-1}, 2));
+  CHECK_FALSE(ckd_add(&u, int{-1}, 2));
   CHECK(u == 1);
-  CHECK(ckd_add(u, int{-2}, 1));
-  CHECK(ckd_mul(u, int{-1}, 128));
+  CHECK(ckd_add(&u, int{-2}, 1));
+  CHECK(ckd_mul(&u, int{-1}, 128));
 }
+
+#if !((defined(__cpp_lib_stdckdint_h) && __cpp_lib_stdckdint_h >= 202311L) \
+      || (defined(__STDC_VERSION_STDCKDINT_H__) && __STDC_VERSION_STDCKDINT_H__ >= 202311L))
+TEST_CASE("portable checked arithmetic helpers handle limits and mixed types") {
+  int8_t signed8 = 0;
+  CHECK_FALSE(ckd_add_portable(signed8, int16_t{100}, int16_t{27}));
+  CHECK(signed8 == 127);
+  CHECK(ckd_add_portable(signed8, int16_t{100}, int16_t{28}));
+  CHECK_FALSE(ckd_add_portable(signed8, int16_t{-100}, int16_t{-28}));
+  CHECK(signed8 == -128);
+  CHECK(ckd_add_portable(signed8, int16_t{-128}, int16_t{-1}));
+
+  uint8_t unsigned8 = 0;
+  CHECK_FALSE(ckd_add_portable(unsigned8, int{-1}, int{2}));
+  CHECK(unsigned8 == 1);
+  CHECK(ckd_add_portable(unsigned8, int{-2}, int{1}));
+  CHECK_FALSE(ckd_add_portable(unsigned8, uint16_t{200}, uint16_t{55}));
+  CHECK(unsigned8 == 255);
+  CHECK(ckd_add_portable(unsigned8, uint16_t{200}, uint16_t{56}));
+
+  int64_t signed64 = 0;
+  CHECK_FALSE(ckd_add_portable(signed64,
+                               std::numeric_limits<int64_t>::max(), int64_t{0}));
+  CHECK(signed64 == std::numeric_limits<int64_t>::max());
+  CHECK(ckd_add_portable(signed64,
+                         std::numeric_limits<int64_t>::max(), int64_t{1}));
+  CHECK(ckd_add_portable(signed64,
+                         std::numeric_limits<int64_t>::min(), int64_t{-1}));
+
+  CHECK_FALSE(ckd_mul_portable(signed8, int16_t{-16}, int16_t{8}));
+  CHECK(signed8 == -128);
+  CHECK(ckd_mul_portable(signed8, int16_t{-16}, int16_t{-8}));
+  CHECK(ckd_mul_portable(signed8, int16_t{-128}, int16_t{-1}));
+
+  CHECK_FALSE(ckd_mul_portable(unsigned8, uint16_t{255}, uint16_t{1}));
+  CHECK(unsigned8 == 255);
+  CHECK(ckd_mul_portable(unsigned8, uint16_t{255}, uint16_t{2}));
+  CHECK(ckd_mul_portable(unsigned8, int{-1}, int{128}));
+
+  CHECK_FALSE(ckd_mul_portable(signed64,
+                               std::numeric_limits<int64_t>::min(), int64_t{1}));
+  CHECK(signed64 == std::numeric_limits<int64_t>::min());
+  CHECK(ckd_mul_portable(signed64,
+                         std::numeric_limits<int64_t>::min(), int64_t{-1}));
+  CHECK(ckd_mul_portable(signed64, int64_t{3037000500}, int64_t{3037000500}));
+}
+#endif
 
 TEST_CASE("checkedCast between integer types checks the range") {
   expectCast<uint8_t>(0, 0);
@@ -1014,4 +1061,34 @@ TEST_CASE("RGB with a mismatched SampleFormat count is rejected") {
     rgbTiff({ 8, 8, 8 }, { inMemoryTiffBuilder::shortField(0x0153, { 1 }) }));
   TiffExporterRgb<std::uint8_t> exporter;
   CHECK_THROWS_AS(load(stream, std::ref(exporter)), FormatNotSupportedError);
+}
+
+TEST_CASE("BitsPerSample accepts values from 1 to 64") {
+  // Every depth from 1 to 64 bits is valid; the exporters handle depths
+  // above 32 bits by scaling into 64-bit destination samples.
+  for (std::uint16_t bps = 1; bps <= 64; ++bps) {
+    INFO("BitsPerSample = " << bps);
+    CHECK_NOTHROW(BitsPerSample{ std::vector<std::uint16_t>{ bps } });
+  }
+}
+
+TEST_CASE("BitsPerSample rejects values below 1 or above 64") {
+  CHECK_THROWS_AS(
+    (BitsPerSample{ std::vector<std::uint16_t>{ 0 } }), std::invalid_argument);
+  CHECK_THROWS_AS(
+    (BitsPerSample{ std::vector<std::uint16_t>{ 65 } }), std::invalid_argument);
+  CHECK_THROWS_AS(
+    (BitsPerSample{ std::vector<std::uint16_t>{ 1, 0, 64 } }),
+    std::invalid_argument);
+}
+
+TEST_CASE("out-of-range BitsPerSample is rejected when loading") {
+  // 0 and 65 bits per sample are malformed entries, not unsupported formats.
+  for (const std::uint16_t bps : { std::uint16_t{ 0 }, std::uint16_t{ 65 } }) {
+    INFO("BitsPerSample = " << bps);
+    std::stringstream stream(
+      grayTiff({ inMemoryTiffBuilder::shortField(0x0102, { bps }) }));
+    TiffExporterAny exporter;
+    CHECK_THROWS_AS(load(stream, std::ref(exporter)), std::invalid_argument);
+  }
 }

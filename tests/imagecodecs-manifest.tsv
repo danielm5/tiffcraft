@@ -5,15 +5,15 @@ cmyk_planar_u1.tif	0	1	unsupported	0	-	CMYK not supported
 cmyk_u1.tif	0	1	unsupported	0	-	CMYK not supported
 gray_alpha_f2.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 gray_alpha_f4.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
-gray_alpha_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples; 64-bit samples
+gray_alpha_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 gray_alpha_i1.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 gray_alpha_i2.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 gray_alpha_i4.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
-gray_alpha_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples; 64-bit samples
+gray_alpha_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 gray_alpha_u1.tif	0	1	unsupported	0	-	Alpha/extra samples
 gray_alpha_u2.tif	0	1	unsupported	0	-	Alpha/extra samples
 gray_alpha_u4.tif	0	1	unsupported	0	-	Alpha/extra samples
-gray_alpha_u8.tif	0	1	unsupported	0	-	Alpha/extra samples; 64-bit samples
+gray_alpha_u8.tif	0	1	unsupported	0	-	Alpha/extra samples
 gray_b1.tif	0	1	supported	1	gray_b1.pbm	ok
 gray_b1_ccittfax3.tif	0	1	unsupported	0	-	CCITT G3 compression
 gray_b1_ccittfax4.tif	0	1	unsupported	0	-	CCITT G4 compression
@@ -21,29 +21,29 @@ gray_b1_ccittrle.tif	0	1	unsupported	0	-	CCITT RLE compression
 gray_b1_tiled.tif	0	1	supported	1	gray_b1_tiled.pbm	ok
 gray_extrasamples_f2.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 gray_extrasamples_f4.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
-gray_extrasamples_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples; 64-bit samples
+gray_extrasamples_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 gray_extrasamples_i1.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 gray_extrasamples_i2.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 gray_extrasamples_i4.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
-gray_extrasamples_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples; 64-bit samples
+gray_extrasamples_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 gray_extrasamples_u1.tif	0	1	unsupported	0	-	Alpha/extra samples
 gray_extrasamples_u2.tif	0	1	unsupported	0	-	Alpha/extra samples
 gray_extrasamples_u4.tif	0	1	unsupported	0	-	Alpha/extra samples
-gray_extrasamples_u8.tif	0	1	unsupported	0	-	Alpha/extra samples; 64-bit samples
+gray_extrasamples_u8.tif	0	1	unsupported	0	-	Alpha/extra samples
 gray_f2.tif	0	1	unsupported	0	-	Float samples
 gray_f2_tiled.tif	0	1	unsupported	0	-	Float samples
 gray_f3.tif	0	1	unsupported	0	-	Float samples
 gray_f4.tif	0	1	unsupported	0	-	Float samples
 gray_f4_tiled.tif	0	1	unsupported	0	-	Float samples
-gray_f8.tif	0	1	unsupported	0	-	Float samples; 64-bit samples
-gray_f8_tiled.tif	0	1	unsupported	0	-	Float samples; 64-bit samples
+gray_f8.tif	0	1	unsupported	0	-	Float samples
+gray_f8_tiled.tif	0	1	unsupported	0	-	Float samples
 gray_frames_f2.tif	0	11	unsupported	0	-	Float samples
 gray_frames_f4.tif	0	11	unsupported	0	-	Float samples
-gray_frames_f8.tif	0	11	unsupported	0	-	Float samples; 64-bit samples
+gray_frames_f8.tif	0	11	unsupported	0	-	Float samples
 gray_frames_i1.tif	0	11	unsupported	0	-	Signed integer samples
 gray_frames_i2.tif	0	11	unsupported	0	-	Signed integer samples
 gray_frames_i4.tif	0	11	unsupported	0	-	Signed integer samples
-gray_frames_i8.tif	0	11	unsupported	0	-	Signed integer samples; 64-bit samples
+gray_frames_i8.tif	0	11	unsupported	0	-	Signed integer samples
 gray_frames_u1.tif	0	11	supported	1	gray_frames_u1.pgm	ok
 gray_frames_u1.tif	1	11	supported	1	gray_frames_u1-ifd1.pgm	ok
 gray_frames_u1.tif	10	11	supported	1	gray_frames_u1-ifd10.pgm	ok
@@ -53,15 +53,17 @@ gray_frames_u2.tif	10	11	supported	1	gray_frames_u2-ifd10.pgm	ok
 gray_frames_u4.tif	0	11	supported	1	gray_frames_u4.pgm	ok
 gray_frames_u4.tif	1	11	supported	1	gray_frames_u4-ifd1.pgm	ok
 gray_frames_u4.tif	10	11	supported	1	gray_frames_u4-ifd10.pgm	ok
-gray_frames_u8.tif	0	11	unsupported	0	-	64-bit samples
+gray_frames_u8.tif	0	11	supported	1	gray_frames_u8.pgm	ok
+gray_frames_u8.tif	1	11	supported	1	gray_frames_u8-ifd1.pgm	ok
+gray_frames_u8.tif	10	11	supported	1	gray_frames_u8-ifd10.pgm	ok
 gray_i1.tif	0	1	unsupported	0	-	Signed integer samples
 gray_i1_tiled.tif	0	1	unsupported	0	-	Signed integer samples
 gray_i2.tif	0	1	unsupported	0	-	Signed integer samples
 gray_i2_tiled.tif	0	1	unsupported	0	-	Signed integer samples
 gray_i4.tif	0	1	unsupported	0	-	Signed integer samples
 gray_i4_tiled.tif	0	1	unsupported	0	-	Signed integer samples
-gray_i8.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples
-gray_i8_tiled.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples
+gray_i8.tif	0	1	unsupported	0	-	Signed integer samples
+gray_i8_tiled.tif	0	1	unsupported	0	-	Signed integer samples
 gray_u1.tif	0	1	supported	1	gray_u1.pgm	ok
 gray_u1_1bits.tif	0	1	supported	1	gray_u1_1bits.pbm	ok
 gray_u1_2bits.tif	0	1	supported	1	gray_u1_2bits.pgm	ok
@@ -102,33 +104,33 @@ gray_u4_30bits.tif	0	1	supported	1	gray_u4_30bits.pgm	ok
 gray_u4_31bits.tif	0	1	supported	1	gray_u4_31bits.pgm	ok
 gray_u4_32bits.tif	0	1	supported	1	gray_u4_32bits.pgm	ok
 gray_u4_tiled.tif	0	1	supported	1	gray_u4_tiled.pgm	ok
-gray_u8.tif	0	1	unsupported	0	-	64-bit samples
-gray_u8_tiled.tif	0	1	unsupported	0	-	64-bit samples
+gray_u8.tif	0	1	supported	1	gray_u8.pgm	ok
+gray_u8_tiled.tif	0	1	supported	1	gray_u8_tiled.pgm	ok
 gray_volumetric_f2.tif	0	1	unsupported	0	-	Float samples; Volumetric depth (ImageDepth = 11)
 gray_volumetric_f4.tif	0	1	unsupported	0	-	Float samples; Volumetric depth (ImageDepth = 11)
-gray_volumetric_f8.tif	0	1	unsupported	0	-	Float samples; 64-bit samples; Volumetric depth (ImageDepth = 11)
+gray_volumetric_f8.tif	0	1	unsupported	0	-	Float samples; Volumetric depth (ImageDepth = 11)
 gray_volumetric_i1.tif	0	1	unsupported	0	-	Signed integer samples; Volumetric depth (ImageDepth = 11)
 gray_volumetric_i2.tif	0	1	unsupported	0	-	Signed integer samples; Volumetric depth (ImageDepth = 11)
 gray_volumetric_i4.tif	0	1	unsupported	0	-	Signed integer samples; Volumetric depth (ImageDepth = 11)
-gray_volumetric_i8.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples; Volumetric depth (ImageDepth = 11)
+gray_volumetric_i8.tif	0	1	unsupported	0	-	Signed integer samples; Volumetric depth (ImageDepth = 11)
 gray_volumetric_u1.tif	0	1	unsupported	0	-	Volumetric depth (ImageDepth = 11)
 gray_volumetric_u2.tif	0	1	unsupported	0	-	Volumetric depth (ImageDepth = 11)
 gray_volumetric_u4.tif	0	1	unsupported	0	-	Volumetric depth (ImageDepth = 11)
-gray_volumetric_u8.tif	0	1	unsupported	0	-	64-bit samples; Volumetric depth (ImageDepth = 11)
+gray_volumetric_u8.tif	0	1	unsupported	0	-	Volumetric depth (ImageDepth = 11)
 rgb_alpha_f2.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 rgb_alpha_f4.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
-rgb_alpha_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples; 64-bit samples
+rgb_alpha_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 rgb_alpha_i1.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 rgb_alpha_i2.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 rgb_alpha_i4.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
-rgb_alpha_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples; 64-bit samples
+rgb_alpha_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 rgb_alpha_planar_f2.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 rgb_alpha_planar_f4.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
-rgb_alpha_planar_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples; 64-bit samples
+rgb_alpha_planar_f8.tif	0	1	unsupported	0	-	Alpha/extra samples; Float samples
 rgb_alpha_planar_i1.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 rgb_alpha_planar_i2.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 rgb_alpha_planar_i4.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
-rgb_alpha_planar_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples; 64-bit samples
+rgb_alpha_planar_i8.tif	0	1	unsupported	0	-	Alpha/extra samples; Signed integer samples
 rgb_alpha_planar_u1.tif	0	1	unsupported	0	-	Alpha/extra samples
 rgb_alpha_planar_u1_deflate.tif	0	1	unsupported	0	-	Alpha/extra samples; Deflate (legacy) compression
 rgb_alpha_planar_u1_jpeg.tif	0	1	unsupported	0	-	Alpha/extra samples; JPEG compression
@@ -145,11 +147,11 @@ rgb_alpha_planar_u1_zstd.tif	0	1	unsupported	0	-	Alpha/extra samples; Unknown (5
 rgb_alpha_planar_u2.tif	0	1	unsupported	0	-	Alpha/extra samples
 rgb_alpha_planar_u2_deflate.tif	0	1	unsupported	0	-	Alpha/extra samples; Deflate (legacy) compression
 rgb_alpha_planar_u4.tif	0	1	unsupported	0	-	Alpha/extra samples
-rgb_alpha_planar_u8.tif	0	1	unsupported	0	-	Alpha/extra samples; 64-bit samples
+rgb_alpha_planar_u8.tif	0	1	unsupported	0	-	Alpha/extra samples
 rgb_alpha_u1.tif	0	1	unsupported	0	-	Alpha/extra samples
 rgb_alpha_u2.tif	0	1	unsupported	0	-	Alpha/extra samples
 rgb_alpha_u4.tif	0	1	unsupported	0	-	Alpha/extra samples
-rgb_alpha_u8.tif	0	1	unsupported	0	-	Alpha/extra samples; 64-bit samples
+rgb_alpha_u8.tif	0	1	unsupported	0	-	Alpha/extra samples
 rgb_f2.tif	0	1	unsupported	0	-	Float samples
 rgb_f2_deflate.tif	0	1	unsupported	0	-	Float samples; Deflate (legacy) compression
 rgb_f2_lzma.tif	0	1	unsupported	0	-	Float samples; Unknown (34925) compression
@@ -164,20 +166,20 @@ rgb_f4_lzw.tif	0	1	unsupported	0	-	Float samples; LZW compression
 rgb_f4_packbits.tif	0	1	unsupported	0	-	Float samples
 rgb_f4_tiled.tif	0	1	unsupported	0	-	Float samples
 rgb_f4_zstd.tif	0	1	unsupported	0	-	Float samples; Unknown (50000) compression
-rgb_f8.tif	0	1	unsupported	0	-	Float samples; 64-bit samples
-rgb_f8_deflate.tif	0	1	unsupported	0	-	Float samples; 64-bit samples; Deflate (legacy) compression
-rgb_f8_lzma.tif	0	1	unsupported	0	-	Float samples; 64-bit samples; Unknown (34925) compression
-rgb_f8_lzw.tif	0	1	unsupported	0	-	Float samples; 64-bit samples; LZW compression
-rgb_f8_packbits.tif	0	1	unsupported	0	-	Float samples; 64-bit samples
-rgb_f8_tiled.tif	0	1	unsupported	0	-	Float samples; 64-bit samples
-rgb_f8_zstd.tif	0	1	unsupported	0	-	Float samples; 64-bit samples; Unknown (50000) compression
+rgb_f8.tif	0	1	unsupported	0	-	Float samples
+rgb_f8_deflate.tif	0	1	unsupported	0	-	Float samples; Deflate (legacy) compression
+rgb_f8_lzma.tif	0	1	unsupported	0	-	Float samples; Unknown (34925) compression
+rgb_f8_lzw.tif	0	1	unsupported	0	-	Float samples; LZW compression
+rgb_f8_packbits.tif	0	1	unsupported	0	-	Float samples
+rgb_f8_tiled.tif	0	1	unsupported	0	-	Float samples
+rgb_f8_zstd.tif	0	1	unsupported	0	-	Float samples; Unknown (50000) compression
 rgb_frames_f2.tif	0	11	unsupported	0	-	Float samples
 rgb_frames_f4.tif	0	11	unsupported	0	-	Float samples
-rgb_frames_f8.tif	0	11	unsupported	0	-	Float samples; 64-bit samples
+rgb_frames_f8.tif	0	11	unsupported	0	-	Float samples
 rgb_frames_i1.tif	0	11	unsupported	0	-	Signed integer samples
 rgb_frames_i2.tif	0	11	unsupported	0	-	Signed integer samples
 rgb_frames_i4.tif	0	11	unsupported	0	-	Signed integer samples
-rgb_frames_i8.tif	0	11	unsupported	0	-	Signed integer samples; 64-bit samples
+rgb_frames_i8.tif	0	11	unsupported	0	-	Signed integer samples
 rgb_frames_u1.tif	0	11	supported	1	rgb_frames_u1.ppm	ok
 rgb_frames_u1.tif	1	11	supported	1	rgb_frames_u1-ifd1.ppm	ok
 rgb_frames_u1.tif	10	11	supported	1	rgb_frames_u1-ifd10.ppm	ok
@@ -187,7 +189,9 @@ rgb_frames_u2.tif	10	11	supported	1	rgb_frames_u2-ifd10.ppm	ok
 rgb_frames_u4.tif	0	11	supported	1	rgb_frames_u4.ppm	ok
 rgb_frames_u4.tif	1	11	supported	1	rgb_frames_u4-ifd1.ppm	ok
 rgb_frames_u4.tif	10	11	supported	1	rgb_frames_u4-ifd10.ppm	ok
-rgb_frames_u8.tif	0	11	unsupported	0	-	64-bit samples
+rgb_frames_u8.tif	0	11	supported	1	rgb_frames_u8.ppm	ok
+rgb_frames_u8.tif	1	11	supported	1	rgb_frames_u8-ifd1.ppm	ok
+rgb_frames_u8.tif	10	11	supported	1	rgb_frames_u8-ifd10.ppm	ok
 rgb_i1.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_i1_deflate.tif	0	1	unsupported	0	-	Signed integer samples; Deflate (legacy) compression
 rgb_i1_lzma.tif	0	1	unsupported	0	-	Signed integer samples; Unknown (34925) compression
@@ -209,35 +213,35 @@ rgb_i4_lzw.tif	0	1	unsupported	0	-	Signed integer samples; LZW compression
 rgb_i4_packbits.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_i4_tiled.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_i4_zstd.tif	0	1	unsupported	0	-	Signed integer samples; Unknown (50000) compression
-rgb_i8.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples
-rgb_i8_deflate.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples; Deflate (legacy) compression
-rgb_i8_lzma.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples; Unknown (34925) compression
-rgb_i8_lzw.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples; LZW compression
-rgb_i8_packbits.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples
-rgb_i8_tiled.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples
-rgb_i8_zstd.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples; Unknown (50000) compression
+rgb_i8.tif	0	1	unsupported	0	-	Signed integer samples
+rgb_i8_deflate.tif	0	1	unsupported	0	-	Signed integer samples; Deflate (legacy) compression
+rgb_i8_lzma.tif	0	1	unsupported	0	-	Signed integer samples; Unknown (34925) compression
+rgb_i8_lzw.tif	0	1	unsupported	0	-	Signed integer samples; LZW compression
+rgb_i8_packbits.tif	0	1	unsupported	0	-	Signed integer samples
+rgb_i8_tiled.tif	0	1	unsupported	0	-	Signed integer samples
+rgb_i8_zstd.tif	0	1	unsupported	0	-	Signed integer samples; Unknown (50000) compression
 rgb_planar_f2.tif	0	1	unsupported	0	-	Float samples
 rgb_planar_f2_tiled.tif	0	1	unsupported	0	-	Float samples
 rgb_planar_f4.tif	0	1	unsupported	0	-	Float samples
 rgb_planar_f4_tiled.tif	0	1	unsupported	0	-	Float samples
-rgb_planar_f8.tif	0	1	unsupported	0	-	Float samples; 64-bit samples
-rgb_planar_f8_tiled.tif	0	1	unsupported	0	-	Float samples; 64-bit samples
+rgb_planar_f8.tif	0	1	unsupported	0	-	Float samples
+rgb_planar_f8_tiled.tif	0	1	unsupported	0	-	Float samples
 rgb_planar_i1.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_planar_i1_tiled.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_planar_i2.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_planar_i2_tiled.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_planar_i4.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_planar_i4_tiled.tif	0	1	unsupported	0	-	Signed integer samples
-rgb_planar_i8.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples
-rgb_planar_i8_tiled.tif	0	1	unsupported	0	-	Signed integer samples; 64-bit samples
+rgb_planar_i8.tif	0	1	unsupported	0	-	Signed integer samples
+rgb_planar_i8_tiled.tif	0	1	unsupported	0	-	Signed integer samples
 rgb_planar_u1.tif	0	1	supported	1	rgb_planar_u1.ppm	ok
 rgb_planar_u1_tiled.tif	0	1	supported	1	rgb_planar_u1_tiled.ppm	ok
 rgb_planar_u2.tif	0	1	supported	1	rgb_planar_u2.ppm	ok
 rgb_planar_u2_tiled.tif	0	1	supported	1	rgb_planar_u2_tiled.ppm	ok
 rgb_planar_u4.tif	0	1	supported	1	rgb_planar_u4.ppm	ok
 rgb_planar_u4_tiled.tif	0	1	supported	1	rgb_planar_u4_tiled.ppm	ok
-rgb_planar_u8.tif	0	1	unsupported	0	-	64-bit samples
-rgb_planar_u8_tiled.tif	0	1	unsupported	0	-	64-bit samples
+rgb_planar_u8.tif	0	1	supported	1	rgb_planar_u8.ppm	ok
+rgb_planar_u8_tiled.tif	0	1	supported	1	rgb_planar_u8_tiled.ppm	ok
 rgb_u1.tif	0	1	supported	1	rgb_u1.ppm	ok
 rgb_u1_1bits.tif	0	1	supported	1	rgb_u1_1bits.ppm	ok
 rgb_u1_2bits.tif	0	1	supported	1	rgb_u1_2bits.ppm	ok
@@ -336,10 +340,10 @@ rgb_u4_lzw.tif	0	1	unsupported	0	-	LZW compression
 rgb_u4_packbits.tif	0	1	supported	1	rgb_u4_packbits.ppm	ok
 rgb_u4_tiled.tif	0	1	supported	1	rgb_u4_tiled.ppm	ok
 rgb_u4_zstd.tif	0	1	unsupported	0	-	Unknown (50000) compression
-rgb_u8.tif	0	1	unsupported	0	-	64-bit samples
-rgb_u8_deflate.tif	0	1	unsupported	0	-	64-bit samples; Deflate (legacy) compression
-rgb_u8_lzma.tif	0	1	unsupported	0	-	64-bit samples; Unknown (34925) compression
-rgb_u8_lzw.tif	0	1	unsupported	0	-	64-bit samples; LZW compression
-rgb_u8_packbits.tif	0	1	unsupported	0	-	64-bit samples
-rgb_u8_tiled.tif	0	1	unsupported	0	-	64-bit samples
-rgb_u8_zstd.tif	0	1	unsupported	0	-	64-bit samples; Unknown (50000) compression
+rgb_u8.tif	0	1	supported	1	rgb_u8.ppm	ok
+rgb_u8_deflate.tif	0	1	unsupported	0	-	Deflate (legacy) compression
+rgb_u8_lzma.tif	0	1	unsupported	0	-	Unknown (34925) compression
+rgb_u8_lzw.tif	0	1	unsupported	0	-	LZW compression
+rgb_u8_packbits.tif	0	1	supported	1	rgb_u8_packbits.ppm	ok
+rgb_u8_tiled.tif	0	1	supported	1	rgb_u8_tiled.ppm	ok
+rgb_u8_zstd.tif	0	1	unsupported	0	-	Unknown (50000) compression

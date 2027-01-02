@@ -176,6 +176,60 @@ std::ostream& write_IFD(
   return os;
 }
 
+TEST_CASE("uint128_t multiplies and divides by 64-bit values") {
+  constexpr uint64_t max64 = ~uint64_t{0};
+
+  // (2^64 - 1)^2 = 2^128 - 2^65 + 1
+  const uint128_t product = static_cast<uint128_t>(max64) * max64;
+#if defined(__SIZEOF_INT128__)
+  CHECK(static_cast<uint64_t>(product >> 64) == max64 - 1);
+#else
+  CHECK(product.high == max64 - 1);
+#endif
+  CHECK(static_cast<uint64_t>(product) == 1);
+  CHECK(static_cast<uint64_t>(product / max64) == max64);
+
+  // (2^128 - 1) / 2 = 2^127 - 1
+#if defined(__SIZEOF_INT128__)
+  const uint128_t max128 = (static_cast<uint128_t>(max64) << 64) | max64;
+  const uint128_t half = max128 / 2;
+  CHECK(static_cast<uint64_t>(half >> 64) == max64 / 2);
+  CHECK(static_cast<uint64_t>(half) == max64);
+#else
+  uint128_t max128;
+  max128.low = max64;
+  max128.high = max64;
+  const uint128_t half = max128 / 2;
+  CHECK(half.high == max64 / 2);
+  CHECK(half.low == max64);
+  // The portable operations must agree with the operators above (which use
+  // intrinsics on MSVC x64), covering both divisor sizes and the
+  // high-limb-smaller-than-divisor path.
+  const uint128_t portableProduct =
+    static_cast<uint128_t>(max64).multiplyBy64_portable(max64);
+  CHECK(portableProduct.low == 1);
+  CHECK(portableProduct.high == max64 - 1);
+  const uint128_t portableHalf = max128.divideBy64_portable(2);
+  CHECK(portableHalf.low == half.low);
+  CHECK(portableHalf.high == half.high);
+  const uint128_t portableQuotient = product.divideBy64_portable(max64);
+  CHECK(portableQuotient.low == max64);
+  CHECK(portableQuotient.high == 0);
+  const uint128_t portableMaxQuotient = max128.divideBy64_portable(max64);
+  const uint128_t expectedMaxQuotient = max128 / max64;
+  CHECK(portableMaxQuotient.low == expectedMaxQuotient.low);
+  CHECK(portableMaxQuotient.high == expectedMaxQuotient.high);
+#endif
+
+  // The scaling composition used by the 64-bit exporters.
+  const uint64_t maxSrc33 = (uint64_t{1} << 33) - 1;
+  CHECK(static_cast<uint64_t>(
+    static_cast<uint128_t>(1) * max64 / maxSrc33) == 2147483648ULL);
+  CHECK(static_cast<uint64_t>(
+    static_cast<uint128_t>((uint64_t{1} << 32) - 1) * max64 / maxSrc33) ==
+    9223372035781033983ULL);
+}
+
 TEST_CASE("TiffImage Header class") {
 
   std::cout << "TiffCraft version: " << TiffCraft::version() << std::endl;

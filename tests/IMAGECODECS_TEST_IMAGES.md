@@ -13,10 +13,10 @@ This document lists the 332 TIFF files in the upstream `cgohlke/imagecodecs-samp
 ## Summary
 
 - Files: 332
-- Supported on IFD 0 (TiffCraft `TiffExporterAny`): 97
+- Supported on IFD 0 (TiffCraft `TiffExporterAny`): 106
 - Multi-IFD files: 22
-- Tested IFDs (selected supported): 109
-- Reference images: 109
+- Tested IFDs (selected supported): 122
+- Reference images: 122
 
 All files are 31x32, chunky and stripped unless marked: † tiled (16x16), ‡ planar separate. Dimensions and tags are those of IFD 0. Supported files have one or more tested IFDs; the exact mapping to reference images is in `tests/imagecodecs-manifest.tsv`.
 
@@ -32,15 +32,15 @@ The following table lists the test images.
 | `cmyk_u1.tif` | 8 bpp x4 | CMYK (4 samples) | None | ❌ Not supported — CMYK not supported |
 | `gray_alpha_f2.tif` | 16 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `gray_alpha_f4.tif` | 32 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples |
-| `gray_alpha_f8.tif` | 64 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples; 64-bit samples |
+| `gray_alpha_f8.tif` | 64 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `gray_alpha_i1.tif` | 8 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `gray_alpha_i2.tif` | 16 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `gray_alpha_i4.tif` | 32 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
-| `gray_alpha_i8.tif` | 64 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples; 64-bit samples |
+| `gray_alpha_i8.tif` | 64 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `gray_alpha_u1.tif` | 8 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples |
 | `gray_alpha_u2.tif` | 16 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples |
 | `gray_alpha_u4.tif` | 32 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples |
-| `gray_alpha_u8.tif` | 64 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples; 64-bit samples |
+| `gray_alpha_u8.tif` | 64 bpp x2 | Gray (2 samples) | None | ❌ Not supported — Alpha/extra samples |
 | `gray_b1.tif` | 1 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_b1_ccittfax3.tif` | 1 bpp | Gray (1 sample) | CCITT G3 | ❌ Not supported — CCITT G3 compression |
 | `gray_b1_ccittfax4.tif` | 1 bpp | Gray (1 sample) | CCITT G4 | ❌ Not supported — CCITT G4 compression |
@@ -48,41 +48,41 @@ The following table lists the test images.
 | `gray_b1_tiled.tif`† | 1 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_extrasamples_f2.tif` | 16 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `gray_extrasamples_f4.tif` | 32 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples |
-| `gray_extrasamples_f8.tif` | 64 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples; 64-bit samples |
+| `gray_extrasamples_f8.tif` | 64 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `gray_extrasamples_i1.tif` | 8 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `gray_extrasamples_i2.tif` | 16 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `gray_extrasamples_i4.tif` | 32 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
-| `gray_extrasamples_i8.tif` | 64 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples; 64-bit samples |
+| `gray_extrasamples_i8.tif` | 64 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `gray_extrasamples_u1.tif` | 8 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples |
 | `gray_extrasamples_u2.tif` | 16 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples |
 | `gray_extrasamples_u4.tif` | 32 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples |
-| `gray_extrasamples_u8.tif` | 64 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples; 64-bit samples |
+| `gray_extrasamples_u8.tif` | 64 bpp x8 | Gray (8 samples) | None | ❌ Not supported — Alpha/extra samples |
 | `gray_f2.tif` | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
 | `gray_f2_tiled.tif`† | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
 | `gray_f3.tif` | 24 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
 | `gray_f4.tif` | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
 | `gray_f4_tiled.tif`† | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
-| `gray_f8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples; 64-bit samples |
-| `gray_f8_tiled.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples; 64-bit samples |
+| `gray_f8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
+| `gray_f8_tiled.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
 | `gray_frames_f2.tif` | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
 | `gray_frames_f4.tif` | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
-| `gray_frames_f8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples; 64-bit samples |
+| `gray_frames_f8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples |
 | `gray_frames_i1.tif` | 8 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_frames_i2.tif` | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_frames_i4.tif` | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
-| `gray_frames_i8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
+| `gray_frames_i8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_frames_u1.tif` | 8 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_frames_u2.tif` | 16 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_frames_u4.tif` | 32 bpp | Gray (1 sample) | None | ✅ Supported |
-| `gray_frames_u8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — 64-bit samples |
+| `gray_frames_u8.tif` | 64 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_i1.tif` | 8 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_i1_tiled.tif`† | 8 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_i2.tif` | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_i2_tiled.tif`† | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_i4.tif` | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_i4_tiled.tif`† | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
-| `gray_i8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
-| `gray_i8_tiled.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
+| `gray_i8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
+| `gray_i8_tiled.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples |
 | `gray_u1.tif` | 8 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_u1_1bits.tif` | 1 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_u1_2bits.tif` | 2 bpp | Gray (1 sample) | None | ✅ Supported |
@@ -123,33 +123,33 @@ The following table lists the test images.
 | `gray_u4_31bits.tif` | 31 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_u4_32bits.tif` | 32 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_u4_tiled.tif`† | 32 bpp | Gray (1 sample) | None | ✅ Supported |
-| `gray_u8.tif` | 64 bpp | Gray (1 sample) | None | ❌ Not supported — 64-bit samples |
-| `gray_u8_tiled.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — 64-bit samples |
+| `gray_u8.tif` | 64 bpp | Gray (1 sample) | None | ✅ Supported |
+| `gray_u8_tiled.tif`† | 64 bpp | Gray (1 sample) | None | ✅ Supported |
 | `gray_volumetric_f2.tif`† | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples; Volumetric depth (ImageDepth = 11) |
 | `gray_volumetric_f4.tif`† | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples; Volumetric depth (ImageDepth = 11) |
-| `gray_volumetric_f8.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples; 64-bit samples; Volumetric depth (ImageDepth = 11) |
+| `gray_volumetric_f8.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Float samples; Volumetric depth (ImageDepth = 11) |
 | `gray_volumetric_i1.tif`† | 8 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; Volumetric depth (ImageDepth = 11) |
 | `gray_volumetric_i2.tif`† | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; Volumetric depth (ImageDepth = 11) |
 | `gray_volumetric_i4.tif`† | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; Volumetric depth (ImageDepth = 11) |
-| `gray_volumetric_i8.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; 64-bit samples; Volumetric depth (ImageDepth = 11) |
+| `gray_volumetric_i8.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Signed integer samples; Volumetric depth (ImageDepth = 11) |
 | `gray_volumetric_u1.tif`† | 8 bpp | Gray (1 sample) | None | ❌ Not supported — Volumetric depth (ImageDepth = 11) |
 | `gray_volumetric_u2.tif`† | 16 bpp | Gray (1 sample) | None | ❌ Not supported — Volumetric depth (ImageDepth = 11) |
 | `gray_volumetric_u4.tif`† | 32 bpp | Gray (1 sample) | None | ❌ Not supported — Volumetric depth (ImageDepth = 11) |
-| `gray_volumetric_u8.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — 64-bit samples; Volumetric depth (ImageDepth = 11) |
+| `gray_volumetric_u8.tif`† | 64 bpp | Gray (1 sample) | None | ❌ Not supported — Volumetric depth (ImageDepth = 11) |
 | `rgb_alpha_f2.tif` | 16 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `rgb_alpha_f4.tif` | 32 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples |
-| `rgb_alpha_f8.tif` | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples; 64-bit samples |
+| `rgb_alpha_f8.tif` | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `rgb_alpha_i1.tif` | 8 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `rgb_alpha_i2.tif` | 16 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `rgb_alpha_i4.tif` | 32 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
-| `rgb_alpha_i8.tif` | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples; 64-bit samples |
+| `rgb_alpha_i8.tif` | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `rgb_alpha_planar_f2.tif`‡ | 16 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `rgb_alpha_planar_f4.tif`‡ | 32 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples |
-| `rgb_alpha_planar_f8.tif`‡ | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples; 64-bit samples |
+| `rgb_alpha_planar_f8.tif`‡ | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Float samples |
 | `rgb_alpha_planar_i1.tif`‡ | 8 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `rgb_alpha_planar_i2.tif`‡ | 16 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `rgb_alpha_planar_i4.tif`‡ | 32 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
-| `rgb_alpha_planar_i8.tif`‡ | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples; 64-bit samples |
+| `rgb_alpha_planar_i8.tif`‡ | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; Signed integer samples |
 | `rgb_alpha_planar_u1.tif`‡ | 8 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
 | `rgb_alpha_planar_u1_deflate.tif`‡ | 8 bpp x4 | RGB (4 samples, extra sample) | Deflate (legacy) | ❌ Not supported — Alpha/extra samples; Deflate (legacy) compression |
 | `rgb_alpha_planar_u1_jpeg.tif`‡ | 8 bpp x4 | RGB (4 samples, extra sample) | JPEG | ❌ Not supported — Alpha/extra samples; JPEG compression |
@@ -166,11 +166,11 @@ The following table lists the test images.
 | `rgb_alpha_planar_u2.tif`‡ | 16 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
 | `rgb_alpha_planar_u2_deflate.tif`‡ | 16 bpp x4 | RGB (4 samples, extra sample) | Deflate (legacy) | ❌ Not supported — Alpha/extra samples; Deflate (legacy) compression |
 | `rgb_alpha_planar_u4.tif`‡ | 32 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
-| `rgb_alpha_planar_u8.tif`‡ | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; 64-bit samples |
+| `rgb_alpha_planar_u8.tif`‡ | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
 | `rgb_alpha_u1.tif` | 8 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
 | `rgb_alpha_u2.tif` | 16 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
 | `rgb_alpha_u4.tif` | 32 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
-| `rgb_alpha_u8.tif` | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples; 64-bit samples |
+| `rgb_alpha_u8.tif` | 64 bpp x4 | RGB (4 samples, extra sample) | None | ❌ Not supported — Alpha/extra samples |
 | `rgb_f2.tif` | 16 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_f2_deflate.tif` | 16 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — Float samples; Deflate (legacy) compression |
 | `rgb_f2_lzma.tif` | 16 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — Float samples; Unknown (34925) compression |
@@ -185,24 +185,24 @@ The following table lists the test images.
 | `rgb_f4_packbits.tif` | 32 bpp x3 | RGB (3 samples) | PackBits | ❌ Not supported — Float samples |
 | `rgb_f4_tiled.tif`† | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_f4_zstd.tif` | 32 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Float samples; Unknown (50000) compression |
-| `rgb_f8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples; 64-bit samples |
-| `rgb_f8_deflate.tif` | 64 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — Float samples; 64-bit samples; Deflate (legacy) compression |
-| `rgb_f8_lzma.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — Float samples; 64-bit samples; Unknown (34925) compression |
-| `rgb_f8_lzw.tif` | 64 bpp x3 | RGB (3 samples) | LZW | ❌ Not supported — Float samples; 64-bit samples; LZW compression |
-| `rgb_f8_packbits.tif` | 64 bpp x3 | RGB (3 samples) | PackBits | ❌ Not supported — Float samples; 64-bit samples |
-| `rgb_f8_tiled.tif`† | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples; 64-bit samples |
-| `rgb_f8_zstd.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Float samples; 64-bit samples; Unknown (50000) compression |
+| `rgb_f8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
+| `rgb_f8_deflate.tif` | 64 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — Float samples; Deflate (legacy) compression |
+| `rgb_f8_lzma.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — Float samples; Unknown (34925) compression |
+| `rgb_f8_lzw.tif` | 64 bpp x3 | RGB (3 samples) | LZW | ❌ Not supported — Float samples; LZW compression |
+| `rgb_f8_packbits.tif` | 64 bpp x3 | RGB (3 samples) | PackBits | ❌ Not supported — Float samples |
+| `rgb_f8_tiled.tif`† | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
+| `rgb_f8_zstd.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Float samples; Unknown (50000) compression |
 | `rgb_frames_f2.tif` | 16 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_frames_f4.tif` | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
-| `rgb_frames_f8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples; 64-bit samples |
+| `rgb_frames_f8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_frames_i1.tif` | 8 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_frames_i2.tif` | 16 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_frames_i4.tif` | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
-| `rgb_frames_i8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
+| `rgb_frames_i8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_frames_u1.tif` | 8 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_frames_u2.tif` | 16 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_frames_u4.tif` | 32 bpp x3 | RGB (3 samples) | None | ✅ Supported |
-| `rgb_frames_u8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — 64-bit samples |
+| `rgb_frames_u8.tif` | 64 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_i1.tif` | 8 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_i1_deflate.tif` | 8 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — Signed integer samples; Deflate (legacy) compression |
 | `rgb_i1_lzma.tif` | 8 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — Signed integer samples; Unknown (34925) compression |
@@ -224,35 +224,35 @@ The following table lists the test images.
 | `rgb_i4_packbits.tif` | 32 bpp x3 | RGB (3 samples) | PackBits | ❌ Not supported — Signed integer samples |
 | `rgb_i4_tiled.tif`† | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_i4_zstd.tif` | 32 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Signed integer samples; Unknown (50000) compression |
-| `rgb_i8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
-| `rgb_i8_deflate.tif` | 64 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — Signed integer samples; 64-bit samples; Deflate (legacy) compression |
-| `rgb_i8_lzma.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — Signed integer samples; 64-bit samples; Unknown (34925) compression |
-| `rgb_i8_lzw.tif` | 64 bpp x3 | RGB (3 samples) | LZW | ❌ Not supported — Signed integer samples; 64-bit samples; LZW compression |
-| `rgb_i8_packbits.tif` | 64 bpp x3 | RGB (3 samples) | PackBits | ❌ Not supported — Signed integer samples; 64-bit samples |
-| `rgb_i8_tiled.tif`† | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
-| `rgb_i8_zstd.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Signed integer samples; 64-bit samples; Unknown (50000) compression |
+| `rgb_i8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
+| `rgb_i8_deflate.tif` | 64 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — Signed integer samples; Deflate (legacy) compression |
+| `rgb_i8_lzma.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — Signed integer samples; Unknown (34925) compression |
+| `rgb_i8_lzw.tif` | 64 bpp x3 | RGB (3 samples) | LZW | ❌ Not supported — Signed integer samples; LZW compression |
+| `rgb_i8_packbits.tif` | 64 bpp x3 | RGB (3 samples) | PackBits | ❌ Not supported — Signed integer samples |
+| `rgb_i8_tiled.tif`† | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
+| `rgb_i8_zstd.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Signed integer samples; Unknown (50000) compression |
 | `rgb_planar_f2.tif`‡ | 16 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_planar_f2_tiled.tif`†‡ | 16 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_planar_f4.tif`‡ | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_planar_f4_tiled.tif`†‡ | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
-| `rgb_planar_f8.tif`‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples; 64-bit samples |
-| `rgb_planar_f8_tiled.tif`†‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples; 64-bit samples |
+| `rgb_planar_f8.tif`‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
+| `rgb_planar_f8_tiled.tif`†‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Float samples |
 | `rgb_planar_i1.tif`‡ | 8 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_planar_i1_tiled.tif`†‡ | 8 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_planar_i2.tif`‡ | 16 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_planar_i2_tiled.tif`†‡ | 16 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_planar_i4.tif`‡ | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_planar_i4_tiled.tif`†‡ | 32 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
-| `rgb_planar_i8.tif`‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
-| `rgb_planar_i8_tiled.tif`†‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples; 64-bit samples |
+| `rgb_planar_i8.tif`‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
+| `rgb_planar_i8_tiled.tif`†‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — Signed integer samples |
 | `rgb_planar_u1.tif`‡ | 8 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_planar_u1_tiled.tif`†‡ | 8 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_planar_u2.tif`‡ | 16 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_planar_u2_tiled.tif`†‡ | 16 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_planar_u4.tif`‡ | 32 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_planar_u4_tiled.tif`†‡ | 32 bpp x3 | RGB (3 samples) | None | ✅ Supported |
-| `rgb_planar_u8.tif`‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — 64-bit samples |
-| `rgb_planar_u8_tiled.tif`†‡ | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — 64-bit samples |
+| `rgb_planar_u8.tif`‡ | 64 bpp x3 | RGB (3 samples) | None | ✅ Supported |
+| `rgb_planar_u8_tiled.tif`†‡ | 64 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_u1.tif` | 8 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_u1_1bits.tif` | 1 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_u1_2bits.tif` | 2 bpp x3 | RGB (3 samples) | None | ✅ Supported |
@@ -351,13 +351,13 @@ The following table lists the test images.
 | `rgb_u4_packbits.tif` | 32 bpp x3 | RGB (3 samples) | PackBits | ✅ Supported |
 | `rgb_u4_tiled.tif`† | 32 bpp x3 | RGB (3 samples) | None | ✅ Supported |
 | `rgb_u4_zstd.tif` | 32 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Unknown (50000) compression |
-| `rgb_u8.tif` | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — 64-bit samples |
-| `rgb_u8_deflate.tif` | 64 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — 64-bit samples; Deflate (legacy) compression |
-| `rgb_u8_lzma.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — 64-bit samples; Unknown (34925) compression |
-| `rgb_u8_lzw.tif` | 64 bpp x3 | RGB (3 samples) | LZW | ❌ Not supported — 64-bit samples; LZW compression |
-| `rgb_u8_packbits.tif` | 64 bpp x3 | RGB (3 samples) | PackBits | ❌ Not supported — 64-bit samples |
-| `rgb_u8_tiled.tif`† | 64 bpp x3 | RGB (3 samples) | None | ❌ Not supported — 64-bit samples |
-| `rgb_u8_zstd.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — 64-bit samples; Unknown (50000) compression |
+| `rgb_u8.tif` | 64 bpp x3 | RGB (3 samples) | None | ✅ Supported |
+| `rgb_u8_deflate.tif` | 64 bpp x3 | RGB (3 samples) | Deflate (legacy) | ❌ Not supported — Deflate (legacy) compression |
+| `rgb_u8_lzma.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (34925) | ❌ Not supported — Unknown (34925) compression |
+| `rgb_u8_lzw.tif` | 64 bpp x3 | RGB (3 samples) | LZW | ❌ Not supported — LZW compression |
+| `rgb_u8_packbits.tif` | 64 bpp x3 | RGB (3 samples) | PackBits | ✅ Supported |
+| `rgb_u8_tiled.tif`† | 64 bpp x3 | RGB (3 samples) | None | ✅ Supported |
+| `rgb_u8_zstd.tif` | 64 bpp x3 | RGB (3 samples) | Unknown (50000) | ❌ Not supported — Unknown (50000) compression |
 
 ## Regeneration
 

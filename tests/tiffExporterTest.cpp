@@ -43,6 +43,7 @@
 using namespace TiffCraft;
 
 #include "tiffExporterReferenceTest.hpp"
+#include "inMemoryTiffBuilder.hpp"
 
 TEST_CASE("Image isPlanar with padded tiles") {
   TiffExporterRgb<uint8_t> exporter;
@@ -997,4 +998,185 @@ TEST_CASE("TiffExporterAny multi-IFD export") {
   CHECK(static_cast<unsigned char>(data[1]) == 210);
   CHECK(static_cast<unsigned char>(data[2]) == 220);
   CHECK(static_cast<unsigned char>(data[3]) == 230);
+}
+
+namespace {
+
+  // Packs `values` (each `bitsPerSample` bits wide) into bytes, most
+  // significant bit first, matching how TiffCraft decodes sub-byte and
+  // non-byte-aligned samples (process_bits).  Only single-row strips are
+  // supported: the packing restarts at every row boundary.
+  std::vector<std::uint8_t> packMsbFirst(const std::vector<std::uint64_t>& values,
+                                         std::size_t bitsPerSample) {
+    std::vector<std::uint8_t> out;
+    std::uint64_t bitBuf = 0;
+    std::size_t bitsAvail = 0;
+    for (const std::uint64_t value : values) {
+      for (std::size_t bit = bitsPerSample; bit > 0; --bit) {
+        bitBuf = (bitBuf << 1) | ((value >> (bit - 1)) & 1);
+        if (++bitsAvail == 8) {
+          out.push_back(static_cast<std::uint8_t>(bitBuf));
+          bitBuf = 0;
+          bitsAvail = 0;
+        }
+      }
+    }
+    if (bitsAvail > 0) {
+      out.push_back(static_cast<std::uint8_t>(bitBuf << (8 - bitsAvail)));
+    }
+    return out;
+  }
+
+  // Builds a single-strip grayscale TIFF with the given BitsPerSample and
+  // pixel blob, for TiffExporterAny round-trip tests.
+  std::string grayTiffWithBits(std::size_t bitsPerSample,
+                               std::vector<std::uint8_t> pixels,
+                               std::size_t photometric = 1) {
+    // Compute the width before `pixels` is moved into the blob: the order
+    // of evaluation of the buildTiff arguments is indeterminately sequenced.
+    const std::size_t width = pixels.size() * 8 / bitsPerSample;
+    return inMemoryTiffBuilder::buildTiff({
+      inMemoryTiffBuilder::shortField(0x0100, { static_cast<std::uint16_t>(width) }), // ImageWidth
+      inMemoryTiffBuilder::shortField(0x0101, { 1 }), // ImageLength
+      inMemoryTiffBuilder::shortField(0x0102, { static_cast<std::uint16_t>(bitsPerSample) }), // BitsPerSample
+      inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+      inMemoryTiffBuilder::shortField(0x0106, { static_cast<std::uint16_t>(photometric) }), // Photometric
+      inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+      inMemoryTiffBuilder::shortField(0x0115, { 1 }), // SamplesPerPixel
+      inMemoryTiffBuilder::shortField(0x0116, { 1 }), // RowsPerStrip
+      inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
+    }, { std::move(pixels) });
+  }
+
+  // Little-endian byte encoding of a uint64_t value.
+  std::vector<std::uint8_t> le64(std::uint64_t value) {
+    std::vector<std::uint8_t> out(8);
+    for (int i = 0; i < 8; ++i) {
+      out[static_cast<std::size_t>(i)] =
+        static_cast<std::uint8_t>((value >> (8 * i)) & 0xff);
+    }
+    return out;
+  }
+
+} // namespace
+
+TEST_CASE("Gray 64-bit samples are copied bit-exactly") {
+  // 64 bits per sample uses the identity scaling path (source and
+  // destination ranges coincide): every value must survive unchanged.
+  constexpr std::uint64_t max64 = ~std::uint64_t{0};
+  const std::vector<std::uint64_t> values{ 0, 1, 42, (std::uint64_t{1} << 63),
+                                           (std::uint64_t{1} << 63) + 12345, max64 };
+  std::vector<std::uint8_t> pixels;
+  for (const std::uint64_t value : values) {
+    const auto bytes = le64(value);
+    pixels.insert(pixels.end(), bytes.begin(), bytes.end());
+  }
+
+  std::stringstream stream(grayTiffWithBits(64, std::move(pixels)));
+  TiffExporterAny exporter;
+  REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+  REQUIRE(exporter.image().width == values.size());
+  REQUIRE(exporter.image().height == 1);
+  REQUIRE(exporter.image().channels == 1);
+  const auto* data = exporter.image().dataPtr<std::uint64_t>();
+  REQUIRE(data != nullptr);
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    CHECK(data[i] == values[i]);
+  }
+}
+
+TEST_CASE("Gray 64-bit WhiteIsZero samples are inverted at the extremes") {
+  // Inversion is a byte-wise complement, which equals ~value for every
+  // byte-aligned width including 64-bit: 0 becomes 2^64 - 1 and vice versa.
+  constexpr std::uint64_t max64 = ~std::uint64_t{0};
+  std::vector<std::uint8_t> pixels;
+  const auto zero = le64(0);
+  const auto max = le64(max64);
+  pixels.insert(pixels.end(), zero.begin(), zero.end());
+  pixels.insert(pixels.end(), max.begin(), max.end());
+
+  std::stringstream stream(grayTiffWithBits(64, std::move(pixels), 0));
+  TiffExporterAny exporter;
+  REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+  const auto* data = exporter.image().dataPtr<std::uint64_t>();
+  REQUIRE(data != nullptr);
+  CHECK(data[0] == max64);
+  CHECK(data[1] == 0);
+}
+
+TEST_CASE("Gray 33-bit samples are scaled exactly to 64 bits") {
+  constexpr std::uint64_t max64 = ~std::uint64_t{0};
+  constexpr std::uint64_t maxSrc = (std::uint64_t{1} << 33) - 1;
+  const std::vector<std::uint64_t> values{
+    0, 1, (std::uint64_t{1} << 32) - 1, maxSrc };
+  const std::vector<std::uint64_t> expected{
+    0, 2147483648ULL, 9223372035781033983ULL, max64 };
+
+  std::stringstream stream(grayTiffWithBits(
+    33, packMsbFirst(values, 33)));
+  TiffExporterAny exporter;
+  REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+  REQUIRE(exporter.image().width == values.size());
+  const auto* data = exporter.image().dataPtr<std::uint64_t>();
+  REQUIRE(data != nullptr);
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    CHECK(data[i] == expected[i]);
+  }
+}
+
+TEST_CASE("Gray 63-bit samples are scaled exactly to 64 bits") {
+  constexpr std::uint64_t max64 = ~std::uint64_t{0};
+  constexpr std::uint64_t maxSrc = (std::uint64_t{1} << 63) - 1;
+  const std::vector<std::uint64_t> values{
+    0, 1, (std::uint64_t{1} << 62) - 1, maxSrc };
+  const std::vector<std::uint64_t> expected{
+    0, 2, 9223372036854775806ULL, max64 };
+
+  std::stringstream stream(grayTiffWithBits(
+    63, packMsbFirst(values, 63)));
+  TiffExporterAny exporter;
+  REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+  REQUIRE(exporter.image().width == values.size());
+  const auto* data = exporter.image().dataPtr<std::uint64_t>();
+  REQUIRE(data != nullptr);
+  for (std::size_t i = 0; i < values.size(); ++i) {
+    CHECK(data[i] == expected[i]);
+  }
+}
+
+TEST_CASE("RGB 64-bit samples are copied bit-exactly") {
+  constexpr std::uint64_t max64 = ~std::uint64_t{0};
+  // 2 pixels, chunky RGBRGB, 8 bytes per channel in file byte order
+  const std::vector<std::uint64_t> channels{
+    0, 1, 42,                            // pixel 0: R, G, B
+    (std::uint64_t{1} << 63), (std::uint64_t{1} << 62), max64, // pixel 1
+  };
+  std::vector<std::uint8_t> pixels;
+  for (const std::uint64_t value : channels) {
+    const auto bytes = le64(value);
+    pixels.insert(pixels.end(), bytes.begin(), bytes.end());
+  }
+
+  const std::string tiff = inMemoryTiffBuilder::buildTiff({
+    inMemoryTiffBuilder::shortField(0x0100, { 2 }), // ImageWidth
+    inMemoryTiffBuilder::shortField(0x0101, { 1 }), // ImageLength
+    inMemoryTiffBuilder::shortField(0x0102, { 64, 64, 64 }), // BitsPerSample
+    inMemoryTiffBuilder::shortField(0x0103, { 1 }), // Compression = none
+    inMemoryTiffBuilder::shortField(0x0106, { 2 }), // Photometric = RGB
+    inMemoryTiffBuilder::longField (0x0111, { }),   // StripOffsets (generated)
+    inMemoryTiffBuilder::shortField(0x0115, { 3 }), // SamplesPerPixel
+    inMemoryTiffBuilder::shortField(0x0116, { 1 }), // RowsPerStrip
+    inMemoryTiffBuilder::longField (0x0117, { }),   // StripByteCounts (generated)
+  }, { std::move(pixels) });
+
+  std::stringstream stream(tiff);
+  TiffExporterAny exporter;
+  REQUIRE_NOTHROW(load(stream, std::ref(exporter)));
+  REQUIRE(exporter.image().width == 2);
+  REQUIRE(exporter.image().channels == 3);
+  const auto* data = exporter.image().dataPtr<std::uint64_t>();
+  REQUIRE(data != nullptr);
+  for (std::size_t i = 0; i < channels.size(); ++i) {
+    CHECK(data[i] == channels[i]);
+  }
 }
